@@ -1,0 +1,153 @@
+# DRAW-V9 分組抽籤頁：schema 與 API 提案（待確認）
+
+狀態：**提案，尚未動工**（2026-12-10）。使用者確認 schema / API 與下方「待決定」後才實作。
+不改既有的報名、付款、寬限、請假／回歸、順位規則；既有資料表一律不加欄位、不改內容，只新增抽籤專用的表。
+
+## 0. 現況（查過的程式）
+
+- 系統內**沒有任何性別欄位**（members、signups、line_identities 都沒有）。
+- 參賽者身分對應沿用現有規則：LINE 登入（`authenticateV8Session`）後，報名列屬於本人＝
+  季打：`signups.member_id` 在該帳號的認領清單（`line_member_claims`）內；
+  臨打：`signups.participant_line_identity_id` = 該帳號。
+  被代報、沒連 LINE 的臨打**對應不到任何帳號**（見待決定 2）。
+- 管理員 API 沿用 V10 控制台的 `x-admin-password`（`authenticateAdmin`），本工作不索取也不使用管理密碼。
+- LINE 登入回程：`/v9test/...`、`/v9/...` 底下的頁面已是合法回程，**不用改 Worker 登入設定**。
+- 最新 migration 是 `0027`，新的用 `0028`。
+- Worker 部署：這個雲端環境的 Cloudflare Token 只能讀 D1（見 V9-037），所以 migration 套用與 Worker 部署要交 Codex。
+
+## 1. D1 schema（migration `0028_draw_v9.sql`，只新增）
+
+```sql
+-- 一場聚會一個抽籤；status: draft（準備中：鎖名單、標性別）→ open（開放抽籤）
+CREATE TABLE IF NOT EXISTS draw_sessions (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL UNIQUE,
+  site_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'open')),
+  dragon_size INTEGER,            -- 開放時算出：兩隊人數
+  tiger_size INTEGER,
+  dragon_female INTEGER,          -- 開放時算出：兩隊女生名額
+  tiger_female INTEGER,
+  opened_at TEXT,
+  reset_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (event_id) REFERENCES events(id)
+);
+
+-- 鎖定的參賽名單（準備時從本場正取快照）＋ 管理員標的性別
+CREATE TABLE IF NOT EXISTS draw_participants (
+  session_id TEXT NOT NULL,
+  signup_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  member_id TEXT,
+  participant_line_identity_id TEXT,
+  gender TEXT CHECK (gender IN ('F', 'M')),  -- NULL = 尚未標記，標完才能開放
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (session_id, signup_id),
+  FOREIGN KEY (session_id) REFERENCES draw_sessions(id)
+);
+
+-- 籤筒：開放時在 server 端產生並洗牌（shuffle_key 用 crypto 亂數）
+-- 抽中＝把 signup_id 填進去；同一人只能佔一個名額（UNIQUE）
+CREATE TABLE IF NOT EXISTS draw_slots (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  team TEXT NOT NULL CHECK (team IN ('dragon', 'tiger')),
+  gender TEXT NOT NULL CHECK (gender IN ('F', 'M')),
+  shuffle_key TEXT NOT NULL,
+  signup_id TEXT,
+  drawn_by_line_identity_id TEXT,
+  drawn_at TEXT,
+  UNIQUE (session_id, signup_id),
+  FOREIGN KEY (session_id) REFERENCES draw_sessions(id)
+);
+CREATE INDEX IF NOT EXISTS idx_draw_slots_pick ON draw_slots(session_id, gender, signup_id, shuffle_key);
+
+-- 隊長與棒次（每隊一列；棒次送出後鎖定）
+CREATE TABLE IF NOT EXISTS draw_teams (
+  session_id TEXT NOT NULL,
+  team TEXT NOT NULL CHECK (team IN ('dragon', 'tiger')),
+  captain_signup_id TEXT,
+  lineup_json TEXT,               -- ["signupId 第1棒", ...]
+  lineup_locked_at TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (session_id, team),
+  FOREIGN KEY (session_id) REFERENCES draw_sessions(id)
+);
+
+-- 操作紀錄（準備、標性別、開放、抽籤、指定隊長、送出棒次、重置）
+CREATE TABLE IF NOT EXISTS draw_logs (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail_json TEXT,
+  created_at TEXT NOT NULL
+);
+```
+
+說明：
+- 你列的 `draw_result` 併進 `draw_slots`（名額被誰抽走就是結果），少一張表，也讓「一人一個名額」直接靠 `UNIQUE (session_id, signup_id)` 擋住。
+- `team_lineup` 叫 `draw_teams`，隊長和棒次放同一列。
+- 性別只存在抽籤表裡（`draw_participants.gender`），不動既有名冊；下次同一人參加抽籤時，自動帶入他上一次被標的性別（依 member_id 或 LINE 帳號），管理員確認即可。
+
+### 分隊與籤筒演算法（開放抽籤時，server 端）
+1. 參賽人數 N、女生 F、男生 M。兩隊人數 ⌊N/2⌋ 與 ⌈N/2⌉，N 為單數時隨機一隊多 1 人。
+2. 女生名額 ⌊F/2⌋／⌈F/2⌉，F 為單數時隨機一隊多 1 位女生名額（若同時有人數多 1 的隊，兩者各自隨機）。
+3. 男生名額＝該隊人數－女生名額。
+4. 產生 N 個名額列，每列給 `crypto.getRandomValues` 的亂數 `shuffle_key`。
+
+### 抽籤（防重複）
+D1 單一 SQL 是原子操作，用一句完成「取一個同性別、未被抽走、亂數排序最前的名額」：
+```sql
+UPDATE draw_slots SET signup_id = ?, drawn_by_line_identity_id = ?, drawn_at = ?
+WHERE id = (SELECT id FROM draw_slots
+            WHERE session_id = ? AND gender = ? AND signup_id IS NULL
+            ORDER BY shuffle_key LIMIT 1)
+RETURNING team;
+```
+同時按兩次或兩台手機同時按：第二次撞到 `UNIQUE (session_id, signup_id)`，回傳既有結果，不會拿到第二個名額。
+
+## 2. API 清單
+
+管理員（沿用 V10 `x-admin-password`）：
+
+| 方法 | 路徑 | 作用 |
+|---|---|---|
+| GET | `/api/v6-alpha/admin/events/:eventId/draw` | 抽籤狀態、參賽名單（含性別）、籤筒進度、隊長、棒次 |
+| POST | `/api/v6-alpha/admin/events/:eventId/draw/prepare` | 建立（或在 draft 時重新整理）參賽名單快照：本場正取；帶入上次的性別 |
+| POST | `/api/v6-alpha/admin/events/:eventId/draw/genders` | `{ items: [{ signupId, gender: "F"\|"M" }] }`，只限 draft |
+| POST | `/api/v6-alpha/admin/events/:eventId/draw/open` | 檢查全部已標性別、名單和目前正取一致 → 產生已洗牌籤筒 → open |
+| POST | `/api/v6-alpha/admin/events/:eventId/draw/captains` | `{ dragon: signupId, tiger: signupId }`，必須是該隊已抽到的人 |
+| POST | `/api/v6-alpha/admin/events/:eventId/draw/reset` | `{ confirm: "RESET" }`（畫面兩次確認＋server 要求確認字），清空籤筒／隊長／棒次，回到 draft，記 log |
+
+參賽者（LINE 登入 Bearer token）：
+
+| 方法 | 路徑 | 作用 |
+|---|---|---|
+| GET | `/api/v8-shuttle/events/:eventId/draw` | 不在參賽名單 → 403 `DRAW_NOT_PARTICIPANT`。回傳看板：兩隊成員、女生人數、進度（如 9/14）、隊長、已鎖定的棒次，以及「我」：我的結果、是否隊長 |
+| POST | `/api/v8-shuttle/events/:eventId/draw` | 抽籤；server 依我的性別從籤筒取名額；已抽過就回傳原結果（不會重抽） |
+| POST | `/api/v8-shuttle/events/:eventId/draw/lineup` | 隊長送出 `{ order: [signupId...] }`（本隊全員、各一次）；送出即鎖定，之後再送回 409 |
+
+即時更新：看板每 3 秒輪詢一次 GET（和現在名單輪詢同做法，不用 WebSocket）。
+
+## 3. 前端
+
+- 參賽者頁：`/v9test/draw/?event=<eventId>`（驗收後開 `/v9/draw/`）。V9 程式放 `src/components/v9/draw/`、`src/lib/v9-draw.ts`，沿用 `useV8LineAuth` 登入，不改共用 hook。
+  - 未登入 → LINE 登入；登入後不在名單 → 「你不在本場參賽名單」。
+  - 抽籤按鈕 → 翻牌動畫（龍隊深藍＋金、虎隊紅＋金）→ 結果；已抽過直接顯示結果、按鈕停用。
+  - 看板：龍隊／虎隊兩欄、女生人數、進度；隊長看到「排棒次」（可拖拉）→ 送出確認 → 鎖定後看板顯示棒次。
+  - 手機優先（iPhone），水墨龍虎風格沿用 V9。
+- 管理員：V10 控制台（`/v10CtlPanel`）新增「抽籤」分頁：準備名單 → 逐一標性別 → 開放 → 指定隊長 → 重置（兩次確認）。
+- `routeTree.gen.ts` 會因新增路由而重新產生（影響共用檔，跑 /v8、/v9 回歸）。
+
+## 4. 待決定（請一起確認）
+
+1. **參賽名單**：只算本場「正取」？備取、請假不算。
+2. **沒連 LINE 的參賽者**（被代報的臨打）：無法登入抽籤。要不要讓管理員在 V10 幫他「代抽」（一樣由 server 隨機，只是由管理員按）？
+3. **隊長**：建議「抽完後」由管理員從該隊成員指定（隊長也自己抽籤）。還是要先指定隊長、隊長直接分到某隊？
+4. **棒次**：7 人排 1～7 棒，每人一個棒次即可？還是每 10 分換的「一組搭檔」要隊長排成 7 組兩人組合（可重複上場）？
+5. **人數不是 14**：例如 13 人＝7／6 時，少 1 人那隊排 1～6 棒？
+6. **看板公開範圍**：只有本場參賽者（登入後）看得到；管理員在 V10 看完整資料。可以嗎？
+7. **重置**：重置後性別標記保留、只清籤筒與隊長／棒次？
