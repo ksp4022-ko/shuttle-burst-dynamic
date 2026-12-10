@@ -894,6 +894,8 @@ export const adminApi = {
     adminGet<DashboardData>(`/admin/sites/${enc(siteId)}/dashboard?status=all&limit=50`, pw),
   eventOverview: (pw: string, eventId: string) =>
     adminGet<EventOverview>(`/admin/events/${enc(eventId)}/overview`, pw),
+  draw: (pw: string, eventId: string) =>
+    adminGet<AdminDraw>(`/admin/events/${enc(eventId)}/draw`, pw),
   seasonManagement: (pw: string, siteId: string, seasonId: string, groupId: string) =>
     adminGet<SeasonManagementData>(
       `/admin/sites/${enc(siteId)}/season-management?seasonId=${enc(seasonId)}&groupId=${enc(groupId)}`,
@@ -1275,6 +1277,60 @@ export const adminWriteApi = {
     ),
   finalizeSeasonConfirm: (pw: string, siteId: string, settingId: string) =>
     adminPost(`/admin/sites/${enc(siteId)}/season-confirm/${enc(settingId)}/finalize`, pw),
+  // DRAW-V9 (Worker V6-050): 分組抽籤.
+  drawPrepare: (pw: string, eventId: string) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/prepare`, pw),
+  drawGenders: (pw: string, eventId: string, items: { signupId: string; gender: "F" | "M" }[]) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/genders`, pw, { items }),
+  drawOpen: (pw: string, eventId: string) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/open`, pw),
+  drawCaptains: (pw: string, eventId: string, captains: { dragon?: string; tiger?: string }) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/captains`, pw, captains),
+  drawFor: (pw: string, eventId: string, signupId: string) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/draw-for`, pw, { signupId }),
+  drawReset: (pw: string, eventId: string) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/reset`, pw, { confirm: "RESET" }),
+};
+
+// DRAW-V9: what GET /admin/events/:id/draw returns (session null = not prepared).
+export type AdminDrawTeamKey = "dragon" | "tiger";
+export type AdminDrawTeam = {
+  size: number;
+  femaleSlots: number;
+  femaleDrawn: number;
+  members: {
+    signupId: string;
+    name: string;
+    gender?: "F" | "M";
+    drawnBy?: string;
+    captain: boolean;
+    leg: number | null;
+  }[];
+  captainSignupId: string | null;
+  lineupLocked: boolean;
+  lineup: string[];
+};
+export type AdminDraw = {
+  event: { id: string; name: string; eventDate: string };
+  session: {
+    id: string;
+    status: "draft" | "open";
+    openedAt: string | null;
+    resetCount: number;
+  } | null;
+  participants?: {
+    signupId: string;
+    name: string;
+    gender: "F" | "M" | null;
+    linked: boolean;
+    team: AdminDrawTeamKey | null;
+  }[];
+  board?: {
+    status: "draft" | "open";
+    total: number;
+    drawn: number;
+    teams: Record<AdminDrawTeamKey, AdminDrawTeam>;
+  };
 };
 
 export type MemberDisableImpact = {

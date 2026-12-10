@@ -276,6 +276,28 @@ html.ctl-lock-x body {
 .ctl-btn.is-wide { width: 100%; }
 .ctl-btn.is-plain { background: var(--card); }
 
+/* ---------- DRAW-V9 分組抽籤 ---------- */
+.ctl-draw-step { display: grid; gap: 10px; }
+.ctl-draw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ctl-draw-list li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.ctl-draw-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctl-draw-tag { font-style: normal; font-size: 11px; font-weight: 800; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: var(--soft); color: var(--muted); }
+.ctl-draw-tag.is-cap { background: #ffd45c; color: var(--ink); }
+.ctl-draw-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ctl-draw-team { border: 1.5px solid var(--line); border-radius: 12px; padding: 8px; display: grid; gap: 6px; min-width: 0; }
+.ctl-draw-team.is-dragon { border-color: #14254a; }
+.ctl-draw-team.is-tiger { border-color: #b8322a; }
+.ctl-draw-team h3 { margin: 0; font-size: 15px; font-weight: 900; display: flex; justify-content: space-between; gap: 4px; }
+.ctl-draw-team h3 small { font-size: 12px; color: var(--muted); }
+.ctl-draw-team ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 14px; }
+.ctl-draw-team ol b { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 4px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 11px; }
+.ctl-draw-cap { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.ctl-draw-foot { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.ctl-draw-link { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; font-size: 13px; font-weight: 700; }
+.ctl-draw-link span { grid-column: 1 / -1; }
+.ctl-draw-link code { font-size: 11px; word-break: break-all; color: var(--muted); -webkit-user-select: all; user-select: all; }
+.ctl-btn-ghost.is-armed { background: var(--red); color: #fff; }
+
 /* ---------- Sheet ---------- */
 .ctl-sheet-wrap { position: fixed; inset: 0; z-index: 50; overscroll-behavior: contain; display: flex; align-items: flex-end; justify-content: center; }
 .ctl-sheet-scrim { position: absolute; inset: 0; border: 0; background: rgba(31,26,23,.45); cursor: default; }

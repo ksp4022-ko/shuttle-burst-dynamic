@@ -1,6 +1,12 @@
 # DRAW-V9 分組抽籤頁：schema 與 API 提案（待確認）
 
-狀態：**提案，尚未動工**（2026-12-10）。使用者確認 schema / API 與下方「待決定」後才實作。
+狀態：**已實作，待部署與驗收**（2026-12-10 使用者確認，「照建議做，代抽要」）。
+- Worker：badminton-signup `02078f6`（V6-050，D1 `0028`），已推 main，**尚未套用 migration、尚未部署**（交 Codex）。
+- 前端：`/v9test/draw/?event=<id>`（PREVIEW 12/10-1），V10「當次聚會」底部「分組抽籤」卡。
+
+### 確認結果（第 4 節）
+1. 只算本場正取。2. 要代抽：V10 對還沒抽的人按「代抽」，一樣由 server 隨機。3. 隊長抽完後由管理員從該隊成員指定。
+4. 每人一個棒次（1～N）。5. 人數不同時少一人那隊排 1～(N-1)。6. 看板只給本場參賽者（登入後）。7. 重置保留性別，只清籤筒、隊長、棒次。
 不改既有的報名、付款、寬限、請假／回歸、順位規則；既有資料表一律不加欄位、不改內容，只新增抽籤專用的表。
 
 ## 0. 現況（查過的程式）
@@ -120,6 +126,7 @@ RETURNING team;
 | POST | `/api/v6-alpha/admin/events/:eventId/draw/genders` | `{ items: [{ signupId, gender: "F"\|"M" }] }`，只限 draft |
 | POST | `/api/v6-alpha/admin/events/:eventId/draw/open` | 檢查全部已標性別、名單和目前正取一致 → 產生已洗牌籤筒 → open |
 | POST | `/api/v6-alpha/admin/events/:eventId/draw/captains` | `{ dragon: signupId, tiger: signupId }`，必須是該隊已抽到的人 |
+| POST | `/api/v6-alpha/admin/events/:eventId/draw/draw-for` | `{ signupId }`：管理員代抽（沒連 LINE 的人），server 隨機 |
 | POST | `/api/v6-alpha/admin/events/:eventId/draw/reset` | `{ confirm: "RESET" }`（畫面兩次確認＋server 要求確認字），清空籤筒／隊長／棒次，回到 draft，記 log |
 
 參賽者（LINE 登入 Bearer token）：
@@ -139,10 +146,10 @@ RETURNING team;
   - 抽籤按鈕 → 翻牌動畫（龍隊深藍＋金、虎隊紅＋金）→ 結果；已抽過直接顯示結果、按鈕停用。
   - 看板：龍隊／虎隊兩欄、女生人數、進度；隊長看到「排棒次」（可拖拉）→ 送出確認 → 鎖定後看板顯示棒次。
   - 手機優先（iPhone），水墨龍虎風格沿用 V9。
-- 管理員：V10 控制台（`/v10CtlPanel`）新增「抽籤」分頁：準備名單 → 逐一標性別 → 開放 → 指定隊長 → 重置（兩次確認）。
+- 管理員：V10 控制台（`/v10CtlPanel`）「當次聚會」底部「分組抽籤」卡（沒有新增 Dock 分頁）：準備名單 → 逐一標性別 → 開放 → 代抽 → 指定隊長 → 重置（兩次確認）；附抽籤頁連結可複製。
 - `routeTree.gen.ts` 會因新增路由而重新產生（影響共用檔，跑 /v8、/v9 回歸）。
 
-## 4. 待決定（請一起確認）
+## 4. 待決定（已確認，見最上方）
 
 1. **參賽名單**：只算本場「正取」？備取、請假不算。
 2. **沒連 LINE 的參賽者**（被代報的臨打）：無法登入抽籤。要不要讓管理員在 V10 幫他「代抽」（一樣由 server 隨機，只是由管理員按）？

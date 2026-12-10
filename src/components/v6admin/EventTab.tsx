@@ -12,6 +12,7 @@ import {
   type UsageInput,
 } from "@/lib/v6admin-api";
 import { Card, Metric, SegButton, Sheet, Toast } from "./AdminParts";
+import { DrawCard } from "./DrawCard";
 import { errText, runWrite, useToast, type WriteLock } from "@/lib/v6admin-write";
 import { cachedOverview, loadOverview, overviewIsFresh } from "@/lib/v6admin-cache";
 
@@ -190,6 +191,14 @@ export function EventTab({
             writing={writing}
             // A cached copy (refreshing, or its refresh failed) is read-only.
             readOnly={stale || Boolean(error)}
+          />
+          {/* DRAW-V9: 分組抽籤 for this meetup. */}
+          <DrawCard
+            key={`draw-${overview.event.id}`}
+            password={password}
+            eventId={overview.event.id}
+            writeLock={writeLock}
+            writing={writing}
           />
         </>
       )}
