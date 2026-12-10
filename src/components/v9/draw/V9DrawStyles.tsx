@@ -47,6 +47,15 @@ const V9_DRAW_CSS = `
 }
 .v9d-event { margin: 4px 0 0; color: var(--d-muted); font-size: 14px; font-weight: 700; }
 .v9d-hi { margin: 2px 0 0; font-size: 15px; font-weight: 800; }
+.v9d-demo {
+  display: flex; align-items: center; gap: 8px; margin: 10px auto 0; max-width: 360px;
+  background: var(--d-gold-soft); border: 2px dashed var(--d-ink); border-radius: 12px; padding: 6px 8px 6px 12px;
+  font-size: 12.5px; font-weight: 700; text-align: left; line-height: 1.4;
+}
+.v9d-demo button {
+  flex: none; border: 2px solid var(--d-ink); border-radius: 10px; background: var(--d-white);
+  padding: 4px 10px; font-size: 13px; font-weight: 900;
+}
 
 .v9d-message {
   margin-top: 18vh; text-align: center; display: grid; gap: 12px; justify-items: center;

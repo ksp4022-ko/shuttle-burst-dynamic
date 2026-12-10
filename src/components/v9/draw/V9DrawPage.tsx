@@ -15,6 +15,8 @@ import {
   type V9DrawTeam,
   type V9DrawTeamKey,
 } from "@/lib/v9-draw";
+import { isV9TestRoute } from "@/lib/v9-route";
+import { demoFetchDraw, demoPostDraw, demoPostLineup, demoReset } from "@/lib/v9-draw-demo";
 import { V9PreviewBadge } from "../V9PreviewBadge";
 import { V9DrawStyles } from "./V9DrawStyles";
 
@@ -29,6 +31,12 @@ type LoadError = { code: string; message: string } | null;
 function readEventId() {
   if (typeof window === "undefined") return "";
   return new URLSearchParams(window.location.search).get("event")?.trim() || "";
+}
+
+// 示範模式 (/v9test only): no login, no Worker (src/lib/v9-draw-demo.ts).
+function readDemo() {
+  if (typeof window === "undefined" || !isV9TestRoute()) return false;
+  return new URLSearchParams(window.location.search).get("demo") === "1";
 }
 
 // Draw / lineup replies carry no event: keep the one the board loaded.
@@ -50,7 +58,12 @@ export function V9DrawPage() {
   // Read after mount: the prerendered page has no query string, so the
   // first client render must match it (null = not read yet).
   const [eventId, setEventId] = useState<string | null>(null);
-  useEffect(() => setEventId(readEventId()), []);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    const isDemo = readDemo();
+    setDemo(isDemo);
+    setEventId(isDemo ? "demo" : readEventId());
+  }, []);
   const auth = useV8LineAuth();
   const token = auth.token;
   const [data, setData] = useState<V9DrawData | null>(null);
@@ -63,10 +76,10 @@ export function V9DrawPage() {
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
-      if (!token || !eventId) return;
+      if (!eventId || (!demo && !token)) return;
       const mine = ++seq.current;
       try {
-        const next = await fetchV9Draw(token, eventId, signal);
+        const next = demo ? await demoFetchDraw() : await fetchV9Draw(token || "", eventId, signal);
         if (mine !== seq.current) return;
         setData(next);
         setLoadError(null);
@@ -83,11 +96,11 @@ export function V9DrawPage() {
     },
     // auth.refreshIdentity changes every render; the token is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [token, eventId],
+    [token, eventId, demo],
   );
 
   useEffect(() => {
-    if (!token || !eventId) return;
+    if (!eventId || (!demo && !token)) return;
     const controller = new AbortController();
     void load(controller.signal);
     const timer = window.setInterval(() => {
@@ -102,15 +115,15 @@ export function V9DrawPage() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onShow);
     };
-  }, [token, eventId, load]);
+  }, [token, eventId, demo, load]);
 
   const draw = async () => {
-    if (!token || !eventId || flip !== "idle") return;
+    if (!eventId || (!demo && !token) || flip !== "idle") return;
     setNotice("");
     setFlip("shaking");
     const started = Date.now();
     try {
-      const result = await postV9Draw(token, eventId);
+      const result = demo ? await demoPostDraw() : await postV9Draw(token || "", eventId);
       const wait = Math.max(0, SHAKE_MS - (Date.now() - started));
       window.setTimeout(() => {
         seq.current++;
@@ -130,9 +143,9 @@ export function V9DrawPage() {
     body = <DrawMessage title="讀取抽籤中…" />;
   } else if (!eventId) {
     body = <DrawMessage title="找不到抽籤" text="網址少了聚會代碼，請用管理員給的連結開啟。" />;
-  } else if (auth.loading && !token) {
+  } else if (!demo && auth.loading && !token) {
     body = <DrawMessage title="確認登入中…" />;
-  } else if (!token) {
+  } else if (!demo && !token) {
     body = (
       <DrawMessage title="分組抽籤" text="請先用 LINE 登入，確認你在本場參賽名單內。">
         <button type="button" className="v9d-btn is-line" onClick={auth.startLogin}>
@@ -178,6 +191,25 @@ export function V9DrawPage() {
             </p>
           ) : null}
           <p className="v9d-hi">{data.me.name}，你好</p>
+          {demo ? (
+            <div className="v9d-demo">
+              <span>示範模式：不用登入，資料只在這支手機，不會寫入系統。</span>
+              <button
+                type="button"
+                onClick={() => {
+                  demoReset();
+                  seq.current++;
+                  setData(null);
+                  setNotice("");
+                  setFlip("idle");
+                  setJustDrawn(null);
+                  void load();
+                }}
+              >
+                重來
+              </button>
+            </div>
+          ) : null}
         </header>
 
         <section className="v9d-draw" aria-live="polite">
@@ -202,8 +234,10 @@ export function V9DrawPage() {
             team={myTeam}
             board={captainTeam}
             onSend={async (order) => {
-              if (!token) return;
-              const next = await postV9DrawLineup(token, eventId, order);
+              if (!demo && !token) return;
+              const next = demo
+                ? await demoPostLineup(order)
+                : await postV9DrawLineup(token || "", eventId, order);
               seq.current++;
               setData((prev) => withEvent(next, prev));
             }}
