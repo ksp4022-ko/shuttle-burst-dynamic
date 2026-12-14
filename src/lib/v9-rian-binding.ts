@@ -49,3 +49,23 @@ export function getV9RianBinding(
     otherSlots,
   };
 }
+
+// Offer another slot only when the current slot is held and the claims-aware
+// response can prove that the other slot is not. Legacy identities stay unchanged.
+export function getV9RianOtherBinding(
+  siteId: string,
+  groupId: string | null | undefined,
+  identity: V8LineIdentity,
+): V9RianBinding | null {
+  const current = getV9RianBinding(siteId, groupId, identity);
+  if (!identity.claims || !current?.currentMemberId) return null;
+  const otherId = Object.keys(SLOTS).find((id) => id !== groupId);
+  const other = getV9RianBinding(siteId, otherId, identity);
+  return other && !other.currentMemberId ? other : null;
+}
+
+// Deliberately exact test route. Any demo value stays in the safe branch,
+// including typos; it must never fall through to the real auth hooks.
+export function isV9RianBindingDemo(pathname: string, search: string): boolean {
+  return /(?:^|\/)v9test\/rian\/?$/.test(pathname) && new URLSearchParams(search).has("demo");
+}
