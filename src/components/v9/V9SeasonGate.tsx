@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "@tanstack/react-router";
+import { isV9RianBindingDemo } from "@/lib/v9-rian-binding";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useV8LineAuth } from "@/hooks/use-v8-line-auth";
 import { clearV8LineAuthStorage } from "@/lib/v8-line-auth-storage";
 import {
@@ -50,8 +52,18 @@ function hasTestFlag() {
   return new URLSearchParams(window.location.search).get("v8test") === "1";
 }
 
+const RianBindingDemo = lazy(() => import("./V9RianBindingDemo"));
+
 // The page for every /v9 route.
 export function V9Page() {
+  const location = useLocation();
+  if (isV9RianBindingDemo(location.pathname, location.searchStr)) {
+    return (
+      <Suspense fallback={<p>安全展示載入中（不會登入或送出資料）…</p>}>
+        <RianBindingDemo key={location.searchStr} search={location.searchStr} />
+      </Suspense>
+    );
+  }
   const page = (
     <V9SeasonGate>
       <V9App />

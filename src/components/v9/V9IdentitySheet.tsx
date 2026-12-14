@@ -3,6 +3,12 @@ import { confirmV8LineProfile, fetchV8ClaimOptions, type V8ClaimOption } from "@
 import type { V8LineIdentity } from "@/lib/v8-line-auth-storage";
 import type { V9RianBinding } from "@/lib/v9-rian-binding";
 
+export type V9ClaimApi = {
+  list: typeof fetchV8ClaimOptions;
+  confirm: typeof confirmV8LineProfile;
+};
+const LIVE_CLAIM_API: V9ClaimApi = { list: fetchV8ClaimOptions, confirm: confirmV8LineProfile };
+
 // LINE identity in V9 (V9-006, temp-first). Same requests as V8 ACTIVE's
 // profile step -- 季打 claim a name from the season list, 臨打 give the name
 // to show; the Worker decides everything (V9 adds no rules).
@@ -27,6 +33,7 @@ function V9ClaimPicker({
   emptyCard = false,
   onEmpty,
   claimContext,
+  claimApi = LIVE_CLAIM_API,
 }: {
   token: string;
   siteId: string;
@@ -38,6 +45,7 @@ function V9ClaimPicker({
   emptyCard?: boolean;
   onEmpty?: (empty: boolean) => void;
   claimContext?: V9RianBinding | null | undefined;
+  claimApi?: V9ClaimApi;
 }) {
   const [claims, setClaims] = useState<V8ClaimOption[] | null>(null);
   const [claimError, setClaimError] = useState("");
@@ -47,7 +55,8 @@ function V9ClaimPicker({
     let cancelled = false;
     setClaims(null);
     setClaimError("");
-    fetchV8ClaimOptions(token, siteId, eventId || undefined)
+    claimApi
+      .list(token, siteId, eventId || undefined)
       .then((members) => {
         if (!cancelled) setClaims(members);
       })
@@ -59,7 +68,7 @@ function V9ClaimPicker({
     return () => {
       cancelled = true;
     };
-  }, [token, siteId, eventId, round]);
+  }, [token, siteId, eventId, round, claimApi]);
 
   const shown = useMemo(
     () =>
@@ -142,12 +151,14 @@ function V9ClaimForm({
   tempOnlyWhenEmpty = false,
   replaceMemberId,
   claimContext,
+  claimApi = LIVE_CLAIM_API,
 }: {
   token: string;
   siteId: string;
   eventId: string;
   submitLabel: string;
   claimContext?: V9RianBinding | null | undefined;
+  claimApi?: V9ClaimApi;
   // V9-043: the claim this pick corrects (選錯名字了); others stay.
   replaceMemberId?: string | null | undefined;
   onConfirmed: (identity: V8LineIdentity) => Promise<void> | void;
@@ -178,7 +189,7 @@ function V9ClaimForm({
     setSubmitting(true);
     setError("");
     try {
-      const identity = await confirmV8LineProfile(token, {
+      const identity = await claimApi.confirm(token, {
         siteId,
         identityType: "fixed",
         memberId: picked.memberId,
@@ -224,6 +235,7 @@ function V9ClaimForm({
         }}
         emptyCard
         claimContext={claimContext}
+        claimApi={claimApi}
         onEmpty={setEmpty}
       />
       {error && <p className="v9-id-error">{error}</p>}
@@ -303,6 +315,7 @@ export function V9JoinContent({
   onClaimed,
   onLogin,
   claimContext,
+  claimApi = LIVE_CLAIM_API,
 }: {
   token: string | null;
   siteId: string;
@@ -315,6 +328,7 @@ export function V9JoinContent({
   onClaimed: (identity: V8LineIdentity) => Promise<void> | void;
   onLogin: () => void;
   claimContext?: V9RianBinding | null | undefined;
+  claimApi?: V9ClaimApi;
 }) {
   const [mode, setMode] = useState<"temp" | "claim">("temp");
   const [name, setName] = useState(() => lineNameOf(lineIdentity));
@@ -343,6 +357,7 @@ export function V9JoinContent({
           eventId={eventId}
           submitLabel="我是"
           claimContext={claimContext}
+          claimApi={claimApi}
           onConfirmed={onClaimed}
           tempAction={{ label: "我是臨打", onClick: () => setMode("temp") }}
           tempOnlyWhenEmpty
@@ -415,6 +430,7 @@ export function V9RepickContent({
   onConfirmed,
   onCancel,
   claimContext,
+  claimApi = LIVE_CLAIM_API,
 }: {
   token: string;
   siteId: string;
@@ -426,6 +442,7 @@ export function V9RepickContent({
   // Absent when there is no identity to go back to.
   onCancel?: (() => void) | undefined;
   claimContext?: V9RianBinding | null | undefined;
+  claimApi?: V9ClaimApi;
 }) {
   const wasFixed = lineIdentity.identityType === "fixed";
   const [mode, setMode] = useState<"fixed" | "temp">("fixed");
@@ -441,7 +458,7 @@ export function V9RepickContent({
     setSubmitting(true);
     setError("");
     try {
-      const identity = await confirmV8LineProfile(token, {
+      const identity = await claimApi.confirm(token, {
         siteId,
         identityType: "temp",
         displayName,
@@ -464,6 +481,7 @@ export function V9RepickContent({
             eventId={eventId}
             submitLabel={replaceMemberId ? "改成" : "我是"}
             claimContext={claimContext}
+            claimApi={claimApi}
             replaceMemberId={replaceMemberId}
             onConfirmed={onConfirmed}
             tempAction={

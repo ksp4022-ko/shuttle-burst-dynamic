@@ -655,6 +655,17 @@ html.v9-page-lock, html.v9-page-lock body { overscroll-behavior: none; }
   flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
   border: 2.5px solid var(--v9-ink); background: #fff; cursor: pointer; box-shadow: 0 2px 0 var(--v9-ink);
 }
+.v9-other-slot { background: #edf6ff; border: 2px solid #b8d8f3; border-radius: 18px; padding: 16px; margin-bottom: 18px; }
+.v9-other-slot p { line-height: 1.6; }
+.v9-other-slot .v9-id-switch { display: block; width: 100%; min-height: 48px; font-size: 16px; text-align: center; }
+.v9-binding-demo { display: grid; gap: 14px; max-width: 480px; margin: 0 auto; padding: 16px 12px max(24px, env(safe-area-inset-bottom)); }
+.v9-demo-banner { border: 3px solid #e0a21b; border-radius: 18px; background: #fff6d9; padding: 16px; }
+.v9-demo-banner p { line-height: 1.6; }
+.v9-demo-banner select { width: 100%; font: inherit; min-height: 48px; margin: 8px 0; }
+.v9-demo-slots { display: flex; gap: 10px; }
+.v9-demo-slots button { flex: 1; min-height: 48px; font: inherit; border: 2px solid #d1c5b6; border-radius: 14px; background: white; }
+.v9-demo-slots button[aria-pressed="true"] { border-color: #3588bd; background: #edf6ff; }
+.v9-demo-event { background: white; border: 2px solid #e3d9ca; border-radius: 18px; padding: 18px; }
 .v9-sheet-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 16px max(22px, env(safe-area-inset-bottom)); }
 .v9-sheet-note { margin: 8px 0 0; font-size: 13px; color: var(--v9-muted); white-space: pre-line; }
 .v9-sheet-empty { display: grid; gap: 4px; padding: 10px 0 4px; }

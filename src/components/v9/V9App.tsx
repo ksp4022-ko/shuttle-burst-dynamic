@@ -34,7 +34,8 @@ import { V9Toast } from "./V9Toast";
 import { V9Celebrate } from "./V9Celebrate";
 import { V9PlayerCard } from "./V9PlayerCard";
 import { V9JoinContent, V9RepickContent } from "./V9IdentitySheet";
-import { getV9RianBinding } from "@/lib/v9-rian-binding";
+import { V9OtherSlotPrompt } from "./V9OtherSlotPrompt";
+import { getV9RianBinding, getV9RianOtherBinding, type V9RianBinding } from "@/lib/v9-rian-binding";
 import { V9_COURT_RULES } from "@/lib/v9-court-rules";
 import { confirmV8LineProfile } from "@/lib/v8-line-auth";
 import {
@@ -539,6 +540,44 @@ export function V9App() {
   };
   // 季打 binding / 選錯名字了 done: the sheet turns into the player card.
   const [repicking, setRepicking] = useState(false);
+  const [otherOffer, setOtherOffer] = useState<{
+    bound: V9RianBinding;
+    other: V9RianBinding;
+    eventId: string;
+  } | null>(null);
+  const [bindingTarget, setBindingTarget] = useState<{ eventId: string; groupId: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (sheet !== "me" || viewing) setOtherOffer(null);
+  }, [sheet, viewing]);
+  // Wait for the target roster too: the event rail changes before it arrives.
+  useEffect(() => {
+    if (!bindingTarget || pendingAction || switchingRef.current) return;
+    if (!targetEventId || targetEventId !== bindingTarget.eventId) {
+      setBindingTarget(null);
+      return;
+    }
+    if (selectedEventId !== bindingTarget.eventId || roster?.event.id !== bindingTarget.eventId)
+      return;
+    setBindingTarget(null);
+    if (
+      selectedEvent?.groupId !== bindingTarget.groupId ||
+      selectedEvent.status !== "open" ||
+      v9EventPhase(selectedEvent, Date.now()) === "ended"
+    )
+      return;
+    setRepicking(true);
+    setSheet("me");
+  }, [
+    bindingTarget,
+    pendingAction,
+    targetEventId,
+    selectedEventId,
+    roster,
+    selectedEvent,
+    switchRound,
+  ]);
   useEffect(() => {
     if (sheet !== "me") setRepicking(false);
   }, [sheet]);
@@ -547,6 +586,20 @@ export function V9App() {
     await storeIdentity(next);
     setSheet("me");
     const bound = getV9RianBinding(siteId, selectedEvent?.groupId, next);
+    const other = getV9RianOtherBinding(siteId, selectedEvent?.groupId, next);
+    const nextEvent =
+      other &&
+      events.find(
+        (event) =>
+          event.groupId === other.groupId &&
+          event.status === "open" &&
+          v9EventPhase(event, Date.now()) !== "ended",
+      );
+    setOtherOffer(
+      !rianBinding?.currentMemberId && bound?.currentMemberId && other && nextEvent
+        ? { bound, other, eventId: nextEvent.id }
+        : null,
+    );
     setNotice(
       bound?.currentMemberId && next.identityType === "fixed"
         ? "已綁定" +
@@ -1051,39 +1104,57 @@ export function V9App() {
                 />
               ) : null
             ) : (
-              <V9PlayerCard
-                // The card shows the profile name (✎ edits it); a temp
-                // identity's own name is the one on this meetup's signup.
-                identity={{ ...identity, name: userName || identity.name }}
-                rank={rank}
-                event={selectedEvent}
-                progress={seasonProgress}
-                onBill={() => setSheet("bill")}
-                onRename={renameIdentity}
-                onRepick={() => setRepicking(true)}
-                // Rian checks this group, so a Monday claim does not hide Thursday.
-                // Other sites keep the existing cross-site binding entry.
-                onClaimHere={
-                  rianBinding
-                    ? !rianBinding.currentMemberId
-                      ? () => setRepicking(true)
-                      : undefined
-                    : lineIdentity?.identityType === "fixed" &&
-                        identity.signupType === "temp" &&
-                        lineIdentity.claims &&
-                        !lineIdentity.claims.some((claim) => claim.siteId === siteId)
-                      ? () => setRepicking(true)
-                      : undefined
-                }
-                claimHereLabel={rianBinding?.bindLabel}
-                repickLabel={rianBinding ? "更正綁定名字" : undefined}
-                onLogout={logout}
-                onViewAs={isAdmin ? () => setSheet("viewas") : undefined}
-                due={billDue}
-                discordToken={lineToken}
-                discordMoreKinds
-                discordAllKinds
-              />
+              <>
+                {otherOffer && (
+                  <V9OtherSlotPrompt
+                    bound={otherOffer.bound}
+                    other={otherOffer.other}
+                    onSkip={() => setOtherOffer(null)}
+                    onBind={() => {
+                      if (pendingAction || actionLockRef.current) return;
+                      setBindingTarget({
+                        eventId: otherOffer.eventId,
+                        groupId: otherOffer.other.groupId,
+                      });
+                      setOtherOffer(null);
+                      selectEvent(otherOffer.eventId);
+                    }}
+                  />
+                )}
+                <V9PlayerCard
+                  // The card shows the profile name (✎ edits it); a temp
+                  // identity's own name is the one on this meetup's signup.
+                  identity={{ ...identity, name: userName || identity.name }}
+                  rank={rank}
+                  event={selectedEvent}
+                  progress={seasonProgress}
+                  onBill={() => setSheet("bill")}
+                  onRename={renameIdentity}
+                  onRepick={() => setRepicking(true)}
+                  // Rian checks this group, so a Monday claim does not hide Thursday.
+                  // Other sites keep the existing cross-site binding entry.
+                  onClaimHere={
+                    rianBinding
+                      ? !rianBinding.currentMemberId
+                        ? () => setRepicking(true)
+                        : undefined
+                      : lineIdentity?.identityType === "fixed" &&
+                          identity.signupType === "temp" &&
+                          lineIdentity.claims &&
+                          !lineIdentity.claims.some((claim) => claim.siteId === siteId)
+                        ? () => setRepicking(true)
+                        : undefined
+                  }
+                  claimHereLabel={rianBinding?.bindLabel}
+                  repickLabel={rianBinding ? "更正綁定名字" : undefined}
+                  onLogout={logout}
+                  onViewAs={isAdmin ? () => setSheet("viewas") : undefined}
+                  due={billDue}
+                  discordToken={lineToken}
+                  discordMoreKinds
+                  discordAllKinds
+                />
+              </>
             )}
           </V9Sheet>
 
