@@ -646,7 +646,11 @@ export function V9App() {
     : !signedIn
       ? { kind: "login" }
       : !profileComplete
-        ? { kind: "action", label: "我要報名", tone: "is-orange" }
+        ? {
+            kind: "action",
+            label: rianBinding ? "季打綁定／臨打報名" : "我要報名",
+            tone: "is-orange",
+          }
         : !identity
           ? { kind: "identify" }
           : { kind: "action", ...ctaFor(identity) };
@@ -1014,10 +1018,12 @@ export function V9App() {
             ) : !profileComplete ? (
               <div className="v9-sheet-empty">
                 <p className="v9-muted">
-                  還沒有報名紀錄。第一次報名時填好名字，這裡就會出現你的球員卡。
+                  {rianBinding
+                    ? "請先綁定自己的季打名字，或填寫名字報名臨打。完成後就會顯示你的球員卡。"
+                    : "還沒有報名紀錄。第一次報名時填好名字，這裡就會出現你的球員卡。"}
                 </p>
                 <button type="button" className="v9-cta is-orange" onClick={() => setSheet("join")}>
-                  我要報名
+                  {rianBinding ? "季打綁定／臨打報名" : "我要報名"}
                 </button>
               </div>
             ) : repicking && lineIdentity && lineToken ? (
