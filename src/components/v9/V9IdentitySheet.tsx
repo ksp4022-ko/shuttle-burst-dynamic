@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { confirmV8LineProfile, fetchV8ClaimOptions, type V8ClaimOption } from "@/lib/v8-line-auth";
 import type { V8LineIdentity } from "@/lib/v8-line-auth-storage";
+import type { V9RianBinding } from "@/lib/v9-rian-binding";
 
 // LINE identity in V9 (V9-006, temp-first). Same requests as V8 ACTIVE's
 // profile step -- 季打 claim a name from the season list, 臨打 give the name
@@ -25,6 +26,7 @@ function V9ClaimPicker({
   onPick,
   emptyCard = false,
   onEmpty,
+  claimContext,
 }: {
   token: string;
   siteId: string;
@@ -35,6 +37,7 @@ function V9ClaimPicker({
   // V9-015: an empty list shows the 都已認領 card instead of the plain line.
   emptyCard?: boolean;
   onEmpty?: (empty: boolean) => void;
+  claimContext?: V9RianBinding | null | undefined;
 }) {
   const [claims, setClaims] = useState<V8ClaimOption[] | null>(null);
   const [claimError, setClaimError] = useState("");
@@ -65,9 +68,10 @@ function V9ClaimPicker({
           claimedByOther?: boolean;
           claimedByMe?: boolean;
         };
-        return !flags.claimedByOther && !flags.claimedByMe;
+        if (claimContext && member.groupId !== claimContext.groupId) return false;
+        return !flags.claimedByOther && (!flags.claimedByMe || Boolean(claimContext));
       }),
-    [claims],
+    [claims, claimContext],
   );
   const empty = claims !== null && !claimError && shown.length === 0;
   useEffect(() => {
@@ -79,7 +83,9 @@ function V9ClaimPicker({
       <div className="v9-id-empty" role="status">
         <img src={`${import.meta.env.BASE_URL}v9/state/empty.webp`} alt="" width={88} height={45} />
         <div>
-          <strong>本季季打名字都已認領</strong>
+          <strong>
+            {claimContext ? claimContext.title + "目前沒有可綁定的名字" : "本季季打名字都已認領"}
+          </strong>
           <p>如果你是季打、但名字被別人領走了，請聯絡管理員。</p>
         </div>
       </div>
@@ -135,11 +141,13 @@ function V9ClaimForm({
   tempAction,
   tempOnlyWhenEmpty = false,
   replaceMemberId,
+  claimContext,
 }: {
   token: string;
   siteId: string;
   eventId: string;
   submitLabel: string;
+  claimContext?: V9RianBinding | null | undefined;
   // V9-043: the claim this pick corrects (選錯名字了); others stay.
   replaceMemberId?: string | null | undefined;
   onConfirmed: (identity: V8LineIdentity) => Promise<void> | void;
@@ -152,9 +160,21 @@ function V9ClaimForm({
   const [picked, setPicked] = useState<V8ClaimOption | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const submittingRef = useRef(false);
+
+  useEffect(() => {
+    setPicked(null);
+    setError("");
+  }, [siteId, eventId]);
 
   const submit = async () => {
-    if (!picked || submitting) return;
+    if (
+      !picked ||
+      submittingRef.current ||
+      (claimContext && picked.groupId !== claimContext.groupId)
+    )
+      return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError("");
     try {
@@ -169,13 +189,29 @@ function V9ClaimForm({
     } catch (reason) {
       setError(errorText(reason, "身份確認失敗，請再試一次"));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   return (
     <>
-      {!empty && <p className="v9-id-lead">選取你的名字</p>}
+      {claimContext ? (
+        <>
+          <p className="v9-id-lead">
+            {(claimContext.currentMemberId ? "更正" : "綁定") + claimContext.title}
+          </p>
+          <p className="v9-id-hint">請選自己的名字。週一、週四都有參加，請各綁定一次。</p>
+          {claimContext.currentMemberName && (
+            <p className="v9-id-hint">目前綁定：{claimContext.currentMemberName}</p>
+          )}
+          {claimContext.otherSlots.length > 0 && (
+            <p className="v9-id-hint">{claimContext.otherSlots.join("、")}已綁定，完成後會保留。</p>
+          )}
+        </>
+      ) : (
+        !empty && <p className="v9-id-lead">選取你的名字</p>
+      )}
       <V9ClaimPicker
         token={token}
         siteId={siteId}
@@ -187,6 +223,7 @@ function V9ClaimForm({
           setError("");
         }}
         emptyCard
+        claimContext={claimContext}
         onEmpty={setEmpty}
       />
       {error && <p className="v9-id-error">{error}</p>}
@@ -198,7 +235,11 @@ function V9ClaimForm({
           aria-busy={submitting}
           onClick={() => void submit()}
         >
-          {submitting ? "確認中…" : picked ? `${submitLabel}：${picked.name}` : "先選取你的名字"}
+          {submitting
+            ? "確認中…"
+            : picked
+              ? `${claimContext ? "確認綁定" : submitLabel}：${picked.name}`
+              : "先選取你的名字"}
         </button>
       )}
       {tempAction &&
@@ -261,6 +302,7 @@ export function V9JoinContent({
   onJoinTemp,
   onClaimed,
   onLogin,
+  claimContext,
 }: {
   token: string | null;
   siteId: string;
@@ -272,6 +314,7 @@ export function V9JoinContent({
   onJoinTemp: (name: string) => Promise<boolean>;
   onClaimed: (identity: V8LineIdentity) => Promise<void> | void;
   onLogin: () => void;
+  claimContext?: V9RianBinding | null | undefined;
 }) {
   const [mode, setMode] = useState<"temp" | "claim">("temp");
   const [name, setName] = useState(() => lineNameOf(lineIdentity));
@@ -299,6 +342,7 @@ export function V9JoinContent({
           siteId={siteId}
           eventId={eventId}
           submitLabel="我是"
+          claimContext={claimContext}
           onConfirmed={onClaimed}
           tempAction={{ label: "我是臨打", onClick: () => setMode("temp") }}
           tempOnlyWhenEmpty
@@ -320,6 +364,19 @@ export function V9JoinContent({
 
   return (
     <div className="v9-id">
+      {claimContext && (
+        <>
+          <button
+            type="button"
+            className="v9-cta is-blue"
+            onClick={() => setMode("claim")}
+            disabled={locked}
+          >
+            {claimContext.bindLabel}
+          </button>
+          <p className="v9-id-hint">季打請先綁定名字；臨打請填寫下方報名。</p>
+        </>
+      )}
       <V9NameField
         value={name}
         onChange={setName}
@@ -340,9 +397,11 @@ export function V9JoinContent({
       >
         {locked ? "報名中…" : "確認報名"}
       </button>
-      <button type="button" className="v9-id-switch" onClick={() => setMode("claim")}>
-        我是本季季打，還沒綁定 →
-      </button>
+      {!claimContext && (
+        <button type="button" className="v9-id-switch" onClick={() => setMode("claim")}>
+          我是本季季打，還沒綁定 →
+        </button>
+      )}
     </div>
   );
 }
@@ -355,6 +414,7 @@ export function V9RepickContent({
   replaceMemberId,
   onConfirmed,
   onCancel,
+  claimContext,
 }: {
   token: string;
   siteId: string;
@@ -365,6 +425,7 @@ export function V9RepickContent({
   onConfirmed: (identity: V8LineIdentity) => Promise<void> | void;
   // Absent when there is no identity to go back to.
   onCancel?: (() => void) | undefined;
+  claimContext?: V9RianBinding | null | undefined;
 }) {
   const wasFixed = lineIdentity.identityType === "fixed";
   const [mode, setMode] = useState<"fixed" | "temp">("fixed");
@@ -402,12 +463,17 @@ export function V9RepickContent({
             siteId={siteId}
             eventId={eventId}
             submitLabel={replaceMemberId ? "改成" : "我是"}
+            claimContext={claimContext}
             replaceMemberId={replaceMemberId}
             onConfirmed={onConfirmed}
-            tempAction={{
-              label: "我是臨打",
-              onClick: () => setMode("temp"),
-            }}
+            tempAction={
+              claimContext
+                ? undefined
+                : {
+                    label: "我是臨打",
+                    onClick: () => setMode("temp"),
+                  }
+            }
           />
         </>
       ) : (

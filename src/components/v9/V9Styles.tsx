@@ -868,6 +868,8 @@ html.v9-page-lock, html.v9-page-lock body { overscroll-behavior: none; }
 .v9-pc .v9-pc-edit:active { background: rgba(31,26,23,.08); }
 .v9-pc-rename { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .v9-pc-rename .v9-input { flex: 1; min-width: 0; padding: 6px 10px; font-size: 16px; }
+.v9-pc-account.is-rian { flex-wrap: wrap; }
+.v9-pc-account.is-rian > .v9-cta { flex-basis: 100%; }
 .v9-pc-account { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px 18px; padding: 10px 12px 12px; border-top: 2px dashed #eadfca; color: var(--v9-muted); font-size: 12px; font-weight: 800; }
 .v9-pc .v9-pc-link { padding: 2px 0; border: 0; background: none; color: var(--v9-muted); font-size: 12px; font-weight: 800; text-decoration: underline; cursor: pointer; }
 .v9-pc .v9-pc-link.is-red { color: var(--v9-red); }

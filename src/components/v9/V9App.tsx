@@ -34,6 +34,7 @@ import { V9Toast } from "./V9Toast";
 import { V9Celebrate } from "./V9Celebrate";
 import { V9PlayerCard } from "./V9PlayerCard";
 import { V9JoinContent, V9RepickContent } from "./V9IdentitySheet";
+import { getV9RianBinding } from "@/lib/v9-rian-binding";
 import { V9_COURT_RULES } from "@/lib/v9-court-rules";
 import { confirmV8LineProfile } from "@/lib/v8-line-auth";
 import {
@@ -180,6 +181,7 @@ export function V9App() {
     const rows = [...roster.fixedConfirmed, ...roster.fixedWaiting, ...roster.fixedLeave];
     return rows.find((person) => person.id === identity.signupId)?.memberId || null;
   }, [roster, identity]);
+  const rianBinding = getV9RianBinding(siteId, selectedEvent?.groupId, lineIdentity, myMemberId);
 
   // V9-021: the admin can look at someone else's page, read-only.
   // Their 本場 status comes from the same roster (季打) or from the admin's
@@ -544,7 +546,14 @@ export function V9App() {
     setRepicking(false);
     await storeIdentity(next);
     setSheet("me");
-    setNotice(`身份確認完成：${next.confirmedName || next.displayName}`);
+    const bound = getV9RianBinding(siteId, selectedEvent?.groupId, next);
+    setNotice(
+      bound?.currentMemberId && next.identityType === "fixed"
+        ? "已綁定" +
+            bound.title +
+            (bound.otherSlots.length ? "；" + bound.otherSlots.join("、") + "綁定也已保留。" : "")
+        : `身份確認完成：${next.confirmedName || next.displayName}`,
+    );
   };
   // 臨打報名: confirm the temp identity, then the same self signup as the
   // main CTA -- the two existing requests, one tap.
@@ -637,7 +646,11 @@ export function V9App() {
     : !signedIn
       ? { kind: "login" }
       : !profileComplete
-        ? { kind: "action", label: "我要報名", tone: "is-orange" }
+        ? {
+            kind: "action",
+            label: rianBinding ? "季打綁定／臨打報名" : "我要報名",
+            tone: "is-orange",
+          }
         : !identity
           ? { kind: "identify" }
           : { kind: "action", ...ctaFor(identity) };
@@ -946,7 +959,7 @@ export function V9App() {
 
           <V9Sheet
             open={sheet === "join" && signedIn && !profileComplete}
-            title="臨打報名"
+            title={rianBinding ? "日安・" + rianBinding.slotLabel + "報名" : "臨打報名"}
             subtitle={`${v9ShortDate(selectedEvent.eventDate)} ${v9Weekday(selectedEvent.eventDate)}`}
             onClose={closeSheet}
           >
@@ -961,6 +974,7 @@ export function V9App() {
                 busy={busy}
                 onJoinTemp={joinAsTemp}
                 onClaimed={confirmIdentity}
+                claimContext={rianBinding}
                 onLogin={auth.startLogin}
               />
             )}
@@ -971,9 +985,11 @@ export function V9App() {
             title={
               viewing
                 ? "球員卡（唯讀）"
-                : repicking || (signedIn && profileComplete && !identity)
-                  ? "重新選擇身份"
-                  : "我的球員卡"
+                : repicking && rianBinding
+                  ? (rianBinding.currentMemberId ? "更正" : "綁定") + rianBinding.title
+                  : repicking || (signedIn && profileComplete && !identity)
+                    ? "重新選擇身份"
+                    : "我的球員卡"
             }
             onClose={closeSheet}
           >
@@ -1002,10 +1018,12 @@ export function V9App() {
             ) : !profileComplete ? (
               <div className="v9-sheet-empty">
                 <p className="v9-muted">
-                  還沒有報名紀錄。第一次報名時填好名字，這裡就會出現你的球員卡。
+                  {rianBinding
+                    ? "請先綁定自己的季打名字，或填寫名字報名臨打。完成後就會顯示你的球員卡。"
+                    : "還沒有報名紀錄。第一次報名時填好名字，這裡就會出現你的球員卡。"}
                 </p>
                 <button type="button" className="v9-cta is-orange" onClick={() => setSheet("join")}>
-                  我要報名
+                  {rianBinding ? "季打綁定／臨打報名" : "我要報名"}
                 </button>
               </div>
             ) : repicking && lineIdentity && lineToken ? (
@@ -1014,7 +1032,8 @@ export function V9App() {
                 siteId={siteId}
                 eventId={selectedEventId}
                 lineIdentity={lineIdentity}
-                replaceMemberId={myMemberId}
+                replaceMemberId={rianBinding?.currentMemberId ?? myMemberId}
+                claimContext={rianBinding}
                 onConfirmed={confirmIdentity}
                 onCancel={() => setRepicking(false)}
               />
@@ -1027,6 +1046,7 @@ export function V9App() {
                   siteId={siteId}
                   eventId={selectedEventId}
                   lineIdentity={lineIdentity}
+                  claimContext={rianBinding}
                   onConfirmed={confirmIdentity}
                 />
               ) : null
@@ -1041,17 +1061,22 @@ export function V9App() {
                 onBill={() => setSheet("bill")}
                 onRename={renameIdentity}
                 onRepick={() => setRepicking(true)}
-                // V9-043: 季打 elsewhere, 臨打 here -- bind this site's 季打 name.
-                // Only with a claims-aware Worker (V6-041) and no claim on this
-                // site yet.
+                // Rian checks this group, so a Monday claim does not hide Thursday.
+                // Other sites keep the existing cross-site binding entry.
                 onClaimHere={
-                  lineIdentity?.identityType === "fixed" &&
-                  identity.signupType === "temp" &&
-                  lineIdentity.claims &&
-                  !lineIdentity.claims.some((claim) => claim.siteId === siteId)
-                    ? () => setRepicking(true)
-                    : undefined
+                  rianBinding
+                    ? !rianBinding.currentMemberId
+                      ? () => setRepicking(true)
+                      : undefined
+                    : lineIdentity?.identityType === "fixed" &&
+                        identity.signupType === "temp" &&
+                        lineIdentity.claims &&
+                        !lineIdentity.claims.some((claim) => claim.siteId === siteId)
+                      ? () => setRepicking(true)
+                      : undefined
                 }
+                claimHereLabel={rianBinding?.bindLabel}
+                repickLabel={rianBinding ? "更正綁定名字" : undefined}
                 onLogout={logout}
                 onViewAs={isAdmin ? () => setSheet("viewas") : undefined}
                 due={billDue}

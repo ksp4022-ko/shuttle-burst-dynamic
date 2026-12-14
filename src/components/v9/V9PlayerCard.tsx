@@ -169,6 +169,8 @@ export function V9PlayerCard({
   onRename,
   onRepick,
   onClaimHere,
+  claimHereLabel,
+  repickLabel,
   onLogout,
   readOnly = false,
   onViewAs,
@@ -187,6 +189,8 @@ export function V9PlayerCard({
   onRepick: () => void;
   // V9-043: 季打 on another 場地 / 時段, 臨打 here -- bind a 季打 name here.
   onClaimHere?: (() => void) | undefined;
+  claimHereLabel?: string | undefined;
+  repickLabel?: string | undefined;
   onLogout: () => void;
   // V9-021: an admin viewing someone else's card -- no editing, no account.
   readOnly?: boolean;
@@ -296,7 +300,15 @@ export function V9PlayerCard({
         />
       )}
 
-      {!readOnly && <V9Account onRepick={onRepick} onClaimHere={onClaimHere} onLogout={onLogout} />}
+      {!readOnly && (
+        <V9Account
+          onRepick={onRepick}
+          onClaimHere={onClaimHere}
+          claimHereLabel={claimHereLabel}
+          repickLabel={repickLabel}
+          onLogout={onLogout}
+        />
+      )}
     </article>
   );
 }
@@ -378,15 +390,19 @@ function V9NameEdit({
 function V9Account({
   onRepick,
   onClaimHere,
+  claimHereLabel,
+  repickLabel,
   onLogout,
 }: {
   onRepick: () => void;
   onClaimHere?: (() => void) | undefined;
+  claimHereLabel?: string | undefined;
+  repickLabel?: string | undefined;
   onLogout: () => void;
 }) {
   const [confirmLogout, setConfirmLogout] = useState(false);
   return (
-    <footer className="v9-pc-account">
+    <footer className={claimHereLabel ? "v9-pc-account is-rian" : "v9-pc-account"}>
       {confirmLogout ? (
         <>
           <span>登出這支手機上的 LINE？</span>
@@ -400,12 +416,16 @@ function V9Account({
       ) : (
         <>
           {onClaimHere ? (
-            <button type="button" className="v9-pc-link" onClick={onClaimHere}>
-              我也是這裡的季打
+            <button
+              type="button"
+              className={claimHereLabel ? "v9-cta is-blue" : "v9-pc-link"}
+              onClick={onClaimHere}
+            >
+              {claimHereLabel || "我也是這裡的季打"}
             </button>
           ) : (
             <button type="button" className="v9-pc-link" onClick={onRepick}>
-              選錯名字了
+              {repickLabel || "選錯名字了"}
             </button>
           )}
           <button type="button" className="v9-pc-link" onClick={() => setConfirmLogout(true)}>
