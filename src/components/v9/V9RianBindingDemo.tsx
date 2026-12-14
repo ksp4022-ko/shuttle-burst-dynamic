@@ -82,6 +82,7 @@ export default function V9RianBindingDemo({ search }: { search: string }) {
   const [slot, setSlot] = useState(0);
   const [sheet, setSheet] = useState<"join" | "claim" | "card" | null>(null);
   const [message, setMessage] = useState("");
+  const [joinedEvents, setJoinedEvents] = useState<string[]>([]);
   const [offer, setOffer] = useState<{ bound: V9RianBinding; other: V9RianBinding } | null>(null);
   const [revision, setRevision] = useState(0);
   const event = EVENTS[slot]!;
@@ -99,6 +100,7 @@ export default function V9RianBindingDemo({ search }: { search: string }) {
     setSheet(null);
     setOffer(null);
     setMessage("");
+    setJoinedEvents([]);
     setRevision((value) => value + 1);
   };
   const api = useMemo<V9ClaimApi>(
@@ -225,8 +227,27 @@ export default function V9RianBindingDemo({ search }: { search: string }) {
                 className="v9-cta is-blue"
                 onClick={() => setSheet(identity.profileComplete ? "card" : "join")}
               >
-                {identity.profileComplete ? "我的球員卡" : "季打綁定／臨打報名"}
+                {identity.profileComplete ? "我的球員卡" : "先確認身分"}
               </button>
+              {identity.profileComplete && !context.currentMemberId && (
+                <button
+                  type="button"
+                  className="v9-cta is-orange"
+                  onClick={() => {
+                    const cancelling = joinedEvents.includes(event.id);
+                    setJoinedEvents((ids) =>
+                      cancelling ? ids.filter((id) => id !== event.id) : [...ids, event.id],
+                    );
+                    setMessage(
+                      cancelling
+                        ? "展示：已取消本場報名。"
+                        : "展示：已報名本場，正取第 2 位。沒有送出正式資料。",
+                    );
+                  }}
+                >
+                  {joinedEvents.includes(event.id) ? "取消報名" : "我要報名"}
+                </button>
+              )}
               <button type="button" className="v9-id-switch" onClick={() => setSheet("claim")}>
                 {context.currentMemberId ? "更正綁定名字" : context.bindLabel}
               </button>
@@ -242,7 +263,7 @@ export default function V9RianBindingDemo({ search }: { search: string }) {
           sheet === "claim"
             ? context.bindLabel
             : sheet === "join"
-              ? "季打綁定／臨打報名"
+              ? "日安・" + context.slotLabel
               : "我的球員卡"
         }
         onClose={() => {
@@ -264,7 +285,8 @@ export default function V9RianBindingDemo({ search }: { search: string }) {
             claimApi={api}
             onClaimed={confirmed}
             onLogin={mockLogin}
-            onJoinTemp={async (name) => {
+            onJoinTemp={async () => false}
+            onConfirmTemp={async (name) => {
               updateIdentity({
                 ...identityRef.current,
                 confirmedName: name,
@@ -272,8 +294,8 @@ export default function V9RianBindingDemo({ search }: { search: string }) {
                 profileComplete: true,
                 identityType: identityRef.current.claims?.length ? "fixed" : "temp",
               });
-              setSheet("card");
-              setMessage("展示：臨打報名完成，沒有送出正式資料。");
+              setSheet(null);
+              setMessage("展示：身分已確認。請選日期，再按「我要報名」。");
               return true;
             }}
           />
@@ -308,9 +330,12 @@ export default function V9RianBindingDemo({ search }: { search: string }) {
                 signupId: "demo-signup",
                 name: identity.confirmedName || "示範球友",
                 signupType: context.currentMemberId ? "fixed" : "temp",
-                status: context.currentMemberId ? "confirmed" : "unregistered",
+                status:
+                  context.currentMemberId || joinedEvents.includes(event.id)
+                    ? "confirmed"
+                    : "unregistered",
               }}
-              rank={context.currentMemberId ? 1 : null}
+              rank={context.currentMemberId ? 1 : joinedEvents.includes(event.id) ? 2 : null}
               event={event}
               progress={null}
               onBill={() => setMessage("展示帳單，沒有讀取正式帳務。")}

@@ -835,6 +835,12 @@ html.v9-page-lock, html.v9-page-lock body { overscroll-behavior: none; }
 /* my status */
 /* ---------- 選擇身份 (V9-006 6a) ---------- */
 .v9-id { display: grid; gap: 10px; }
+.v9-id.v9-join-cards { gap: 18px; }
+.v9-join-card { display: grid; gap: 12px; min-width: 0; padding: 14px; border: 2px solid; border-radius: 20px; }
+.v9-join-card.is-fixed { background: #edf6ff; border-color: #9ac7ed; }
+.v9-join-card.is-temp { background: #fff0dc; border-color: #edc28c; }
+.v9-join-card h3 { margin: 0; font-size: 18px; font-weight: 900; line-height: 1.4; }
+.v9-join-cards .v9-input::placeholder { color: #71685d; opacity: 1; font-weight: 600; }
 .v9-id-lead { margin: 0; font-size: 15px; font-weight: 800; line-height: 1.5; }
 .v9-id-back, .v9-id-switch { justify-self: start; padding: 0; border: 0; background: none; color: var(--v9-muted); font-size: 13px; font-weight: 800; cursor: pointer; }
 .v9-id-switch { justify-self: center; text-decoration: underline; }
