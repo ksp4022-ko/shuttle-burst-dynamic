@@ -532,8 +532,63 @@ const DOCK: { key: TabKey; label: string; icon: ReactNode }[] = [
 ];
 
 function Dock({ tab, onChange }: { tab: TabKey; onChange: (t: TabKey) => void }) {
+  const dockRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const dock = dockRef.current;
+    const viewport = window.visualViewport;
+    const isIOS =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const panel = dock?.closest<HTMLElement>(".ctl");
+    if (!dock || !panel || !viewport || !isIOS) return;
+
+    // iOS can leave fixed footers at the keyboard's old edge. Anchor in the
+    // panel's coordinates instead, including its offset while a sheet locks body.
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const top = Math.max(
+        0,
+        viewport.offsetTop +
+          viewport.height -
+          panel.getBoundingClientRect().top -
+          dock.offsetHeight,
+      );
+      dock.style.setProperty("--ctl-dock-top", String(top) + "px");
+      dock.setAttribute("data-viewport-anchored", "true");
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    viewport.addEventListener("resize", schedule);
+    viewport.addEventListener("scroll", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("pageshow", schedule);
+    document.addEventListener("focusout", schedule);
+    const resizeObserver = new ResizeObserver(schedule);
+    resizeObserver.observe(dock, { box: "border-box" });
+    const bodyObserver = new MutationObserver(schedule);
+    bodyObserver.observe(document.body, { attributes: true, attributeFilter: ["style"] });
+    schedule();
+    return () => {
+      window.cancelAnimationFrame(frame);
+      viewport.removeEventListener("resize", schedule);
+      viewport.removeEventListener("scroll", schedule);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("pageshow", schedule);
+      document.removeEventListener("focusout", schedule);
+      resizeObserver.disconnect();
+      bodyObserver.disconnect();
+      dock.style.removeProperty("--ctl-dock-top");
+      dock.removeAttribute("data-viewport-anchored");
+    };
+  }, []);
+
   return (
-    <nav className="ctl-dock" aria-label="主功能">
+    <nav ref={dockRef} className="ctl-dock" aria-label="主功能">
       <div className="ctl-dock-inner">
         {DOCK.map((d) => (
           <button

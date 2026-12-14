@@ -13,6 +13,7 @@ html.ctl-lock-x body {
   overscroll-behavior-x: none;
 }
 .ctl {
+  position: relative;
   overflow-x: clip;
   overscroll-behavior-x: none;
   /* No sideways panning; pinch stays allowed so a zoomed page can always be
@@ -236,6 +237,9 @@ html.ctl-lock-x body {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   background: var(--card); border-top: 1.5px solid var(--line);
   padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+}
+.ctl-dock[data-viewport-anchored="true"] {
+  position: absolute; top: var(--ctl-dock-top); bottom: auto;
 }
 .ctl-dock-inner { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; max-width: 560px; margin: 0 auto; }
 .ctl-dock button {
