@@ -314,6 +314,7 @@ export function V9JoinContent({
   fee,
   busy,
   onJoinTemp,
+  onConfirmTemp,
   onClaimed,
   onLogin,
   claimContext,
@@ -327,6 +328,8 @@ export function V9JoinContent({
   busy: boolean;
   // Confirms the 臨打 identity and signs up for this meetup in one go.
   onJoinTemp: (name: string) => Promise<boolean>;
+  // Optional identity-only setup. Other callers retain their existing signup flow.
+  onConfirmTemp?: ((name: string) => Promise<boolean>) | undefined;
   onClaimed: (identity: V8LineIdentity) => Promise<void> | void;
   onLogin: () => void;
   claimContext?: V9RianBinding | null | undefined;
@@ -335,6 +338,7 @@ export function V9JoinContent({
   const [mode, setMode] = useState<"temp" | "claim">("temp");
   const [name, setName] = useState(() => (claimContext ? "" : lineNameOf(lineIdentity)));
   const [submitting, setSubmitting] = useState(false);
+  const confirmOnly = Boolean(onConfirmTemp);
 
   if (!token) {
     return (
@@ -351,7 +355,7 @@ export function V9JoinContent({
     return (
       <div className="v9-id">
         <button type="button" className="v9-id-back" onClick={() => setMode("temp")}>
-          ‹ 返回臨打報名
+          {confirmOnly ? "‹ 返回臨打身分" : "‹ 返回臨打報名"}
         </button>
         <V9ClaimForm
           token={token}
@@ -373,7 +377,7 @@ export function V9JoinContent({
     if (!name.trim() || locked) return;
     setSubmitting(true);
     try {
-      await onJoinTemp(name.trim());
+      await (onConfirmTemp ? onConfirmTemp(name.trim()) : onJoinTemp(name.trim()));
     } finally {
       setSubmitting(false);
     }
@@ -393,8 +397,11 @@ export function V9JoinContent({
             {claimContext.bindLabel}
           </button>
         </section>
-        <section className="v9-join-card is-temp" aria-label="臨打報名">
-          <h3>臨打報名</h3>
+        <section
+          className="v9-join-card is-temp"
+          aria-label={confirmOnly ? "臨打身分" : "臨打報名"}
+        >
+          <h3>{confirmOnly ? "臨打身分" : "臨打報名"}</h3>
           <V9NameField
             value={name}
             onChange={setName}
@@ -402,10 +409,14 @@ export function V9JoinContent({
             disabled={locked}
             placeholder="點此填暱稱"
           />
-          <dl className="v9-id-fee">
-            <dt>本場費用</dt>
-            <dd>{typeof fee === "number" ? `$${fee}` : "依聚會公告"}</dd>
-          </dl>
+          {confirmOnly ? (
+            <p className="v9-id-hint">完成後再選日期報名</p>
+          ) : (
+            <dl className="v9-id-fee">
+              <dt>本場費用</dt>
+              <dd>{typeof fee === "number" ? `$${fee}` : "依聚會公告"}</dd>
+            </dl>
+          )}
           <button
             type="button"
             className="v9-cta is-orange"
@@ -413,7 +424,13 @@ export function V9JoinContent({
             aria-busy={locked}
             onClick={() => void submit()}
           >
-            {locked ? "報名中…" : "確認臨打報名"}
+            {locked
+              ? confirmOnly
+                ? "確認中…"
+                : "報名中…"
+              : confirmOnly
+                ? "確認身分"
+                : "確認臨打報名"}
           </button>
         </section>
       </div>
@@ -429,10 +446,12 @@ export function V9JoinContent({
         disabled={locked}
       />
       <p className="v9-id-hint">名單上會顯示這個名字，之後可以在球員卡修改。</p>
-      <dl className="v9-id-fee">
-        <dt>本場臨打費用</dt>
-        <dd>{typeof fee === "number" ? `$${fee}` : "依聚會公告"}</dd>
-      </dl>
+      {!confirmOnly && (
+        <dl className="v9-id-fee">
+          <dt>本場臨打費用</dt>
+          <dd>{typeof fee === "number" ? `$${fee}` : "依聚會公告"}</dd>
+        </dl>
+      )}
       <button
         type="button"
         className="v9-cta is-orange"
@@ -440,7 +459,7 @@ export function V9JoinContent({
         aria-busy={locked}
         onClick={() => void submit()}
       >
-        {locked ? "報名中…" : "確認報名"}
+        {locked ? (confirmOnly ? "確認中…" : "報名中…") : confirmOnly ? "確認身分" : "確認報名"}
       </button>
       {!claimContext && (
         <button type="button" className="v9-id-switch" onClick={() => setMode("claim")}>

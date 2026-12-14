@@ -616,6 +616,27 @@ export function V9App() {
   useEffect(() => {
     refreshCancellableRef.current = refreshCancellableTempSignups;
   }, [refreshCancellableTempSignups]);
+  // Rian's first-login profile step saves only the identity. Signup remains
+  // the explicit homepage action, after the player chooses a meetup.
+  const confirmTempIdentity = (name: string) =>
+    withActionLock(async () => {
+      if (!lineToken || !name.trim()) return false;
+      try {
+        const next = await confirmV8LineProfile(lineToken, {
+          siteId,
+          identityType: "temp",
+          displayName: name.trim(),
+        });
+        auth.updateIdentity(next);
+        setSheet(null);
+        setNotice("身分已確認，請選日期後按「我要報名」。");
+        void auth.refreshIdentity();
+        return true;
+      } catch (reason) {
+        setNotice(reason instanceof Error ? reason.message : "身分確認失敗，請再試一次");
+        return false;
+      }
+    });
   const joinAsTemp = (name: string) =>
     withActionLock(async () => {
       if (!lineToken) return false;
@@ -701,14 +722,14 @@ export function V9App() {
       : !profileComplete
         ? {
             kind: "action",
-            label: rianBinding ? "季打綁定／臨打報名" : "我要報名",
+            label: siteId === "rian" ? "先確認身分" : "我要報名",
             tone: "is-orange",
           }
         : !identity
           ? { kind: "identify" }
           : { kind: "action", ...ctaFor(identity) };
   const shownCta: V9Cta =
-    viewing || cta.kind === "loading"
+    viewing || cta.kind === "loading" || (siteId === "rian" && signedIn && !profileComplete)
       ? cta
       : eventPhase === "ended"
         ? { kind: "closed", label: "聚會已結束" }
@@ -1026,6 +1047,7 @@ export function V9App() {
                 fee={typeof selectedEvent.tempFee === "number" ? selectedEvent.tempFee : null}
                 busy={busy}
                 onJoinTemp={joinAsTemp}
+                onConfirmTemp={siteId === "rian" ? confirmTempIdentity : undefined}
                 onClaimed={confirmIdentity}
                 claimContext={rianBinding}
                 onLogin={auth.startLogin}
@@ -1076,7 +1098,7 @@ export function V9App() {
                     : "還沒有報名紀錄。第一次報名時填好名字，這裡就會出現你的球員卡。"}
                 </p>
                 <button type="button" className="v9-cta is-orange" onClick={() => setSheet("join")}>
-                  {rianBinding ? "季打綁定／臨打報名" : "我要報名"}
+                  {siteId === "rian" ? "先確認身分" : "我要報名"}
                 </button>
               </div>
             ) : repicking && lineIdentity && lineToken ? (
