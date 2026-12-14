@@ -1012,7 +1012,7 @@ export function V9App() {
 
           <V9Sheet
             open={sheet === "join" && signedIn && !profileComplete}
-            title={rianBinding ? "日安・" + rianBinding.slotLabel + "報名" : "臨打報名"}
+            title={rianBinding ? "日安・" + rianBinding.slotLabel : "臨打報名"}
             subtitle={`${v9ShortDate(selectedEvent.eventDate)} ${v9Weekday(selectedEvent.eventDate)}`}
             onClose={closeSheet}
           >

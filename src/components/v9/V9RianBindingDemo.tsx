@@ -242,7 +242,7 @@ export default function V9RianBindingDemo({ search }: { search: string }) {
           sheet === "claim"
             ? context.bindLabel
             : sheet === "join"
-              ? "季打綁定／臨打報名"
+              ? "日安・" + context.slotLabel
               : "我的球員卡"
         }
         onClose={() => {

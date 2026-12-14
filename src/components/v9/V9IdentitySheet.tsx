@@ -269,11 +269,13 @@ function V9ClaimForm({
 }
 
 function V9NameField({
+  placeholder = "你的名字",
   value,
   onChange,
   onEnter,
   disabled,
 }: {
+  placeholder?: string;
   value: string;
   onChange: (value: string) => void;
   onEnter: () => void;
@@ -294,7 +296,7 @@ function V9NameField({
         }}
         disabled={disabled}
         maxLength={24}
-        placeholder="你的名字"
+        placeholder={placeholder}
       />
     </>
   );
@@ -331,7 +333,7 @@ export function V9JoinContent({
   claimApi?: V9ClaimApi;
 }) {
   const [mode, setMode] = useState<"temp" | "claim">("temp");
-  const [name, setName] = useState(() => lineNameOf(lineIdentity));
+  const [name, setName] = useState(() => (claimContext ? "" : lineNameOf(lineIdentity)));
   const [submitting, setSubmitting] = useState(false);
 
   if (!token) {
@@ -377,10 +379,11 @@ export function V9JoinContent({
     }
   };
 
-  return (
-    <div className="v9-id">
-      {claimContext && (
-        <>
+  if (claimContext) {
+    return (
+      <div className="v9-id v9-join-cards">
+        <section className="v9-join-card is-fixed" aria-label="季打綁定">
+          <h3>季打綁定</h3>
           <button
             type="button"
             className="v9-cta is-blue"
@@ -389,9 +392,36 @@ export function V9JoinContent({
           >
             {claimContext.bindLabel}
           </button>
-          <p className="v9-id-hint">季打請先綁定名字；臨打請填寫下方報名。</p>
-        </>
-      )}
+        </section>
+        <section className="v9-join-card is-temp" aria-label="臨打報名">
+          <h3>臨打報名</h3>
+          <V9NameField
+            value={name}
+            onChange={setName}
+            onEnter={() => void submit()}
+            disabled={locked}
+            placeholder="點此填暱稱"
+          />
+          <dl className="v9-id-fee">
+            <dt>本場費用</dt>
+            <dd>{typeof fee === "number" ? `$${fee}` : "依聚會公告"}</dd>
+          </dl>
+          <button
+            type="button"
+            className="v9-cta is-orange"
+            disabled={!name.trim() || locked}
+            aria-busy={locked}
+            onClick={() => void submit()}
+          >
+            {locked ? "報名中…" : "確認臨打報名"}
+          </button>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="v9-id">
       <V9NameField
         value={name}
         onChange={setName}
