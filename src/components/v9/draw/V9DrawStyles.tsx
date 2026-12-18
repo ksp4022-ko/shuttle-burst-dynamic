@@ -393,18 +393,40 @@ const V9_DRAW_CSS = `
 .v9d-score-side strong { display: block; font-size: 56px; line-height: 1.05; font-weight: 900; font-variant-numeric: tabular-nums; }
 .v9d-score-meta { margin: 0; text-align: center; font-size: 15px; font-weight: 900; }
 .v9d-score.is-over .v9d-score-meta { color: var(--d-red); font-size: 18px; }
-.v9d-oncourt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.v9d-oncourt div { border-radius: 12px; padding: 6px 8px; background: #faf6ec; font-size: 14px; }
-.v9d-oncourt div.is-dragon { border-left: 5px solid var(--d-navy); }
-.v9d-oncourt div.is-tiger { border-left: 5px solid var(--d-red); }
-.v9d-oncourt span { display: block; font-size: 11px; font-weight: 800; color: var(--d-muted); }
-.v9d-oncourt b { font-weight: 900; }
-.v9d-legs { width: 100%; border-collapse: collapse; font-size: 13px; }
-.v9d-legs th { font-size: 11.5px; color: var(--d-muted); text-align: left; padding: 4px; border-bottom: 2px solid var(--d-ink); }
-.v9d-legs td { padding: 5px 4px; border-bottom: 1px solid #e6dcc8; font-weight: 700; }
-.v9d-legs td.is-num { font-weight: 900; font-variant-numeric: tabular-nums; text-align: right; }
-.v9d-legs tr.is-playing td { background: var(--d-gold-soft); }
-.v9d-legs tr.is-later td { color: #aa9f8d; }
+.v9d-oncourt { display: grid; gap: 4px; padding: 8px 10px 10px; border-radius: 14px; background: #faf6ec; }
+.v9d-oncourt-label { margin: 0; text-align: center; font-size: 12px; font-weight: 900; color: var(--d-muted); letter-spacing: .08em; }
+.v9d-oncourt-row {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) 24px minmax(0, 1fr) 30px; align-items: center;
+  padding: 6px 0; border-radius: 10px; font-size: 21px; font-weight: 900; line-height: 1.2;
+}
+.v9d-oncourt-row.is-dragon { background: rgba(31, 51, 100, .1); color: var(--d-navy); }
+.v9d-oncourt-row.is-tiger { background: rgba(184, 50, 42, .1); color: var(--d-red); }
+.v9d-oncourt-team {
+  justify-self: center; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  font-size: 14px; color: #fff; background: var(--d-navy);
+}
+.v9d-oncourt-row.is-tiger .v9d-oncourt-team { background: var(--d-red); }
+.v9d-vs { justify-self: center; font-size: 14px; font-weight: 900; letter-spacing: .12em; color: var(--d-gold); text-shadow: 1px 1px 0 var(--d-ink); }
+.v9d-pa, .v9d-pb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v9d-pa { text-align: right; }
+.v9d-pb { text-align: left; }
+.v9d-pplus { text-align: center; }
+.v9d-legs { display: grid; font-size: 13px; font-weight: 700; letter-spacing: -.01em; }
+.v9d-legs-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr); gap: 5px; align-items: stretch; border-bottom: 1px solid #e6dcc8; }
+.v9d-legs-row.is-head { border-bottom: 2px solid var(--d-ink); font-size: 11.5px; font-weight: 800; color: var(--d-muted); }
+.v9d-legs-row > span:first-child { align-self: center; text-align: center; font-weight: 900; }
+.v9d-legs-side {
+  display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 21px; align-items: center;
+  padding: 6px 3px 6px 2px; border-left: 3px solid transparent;
+}
+.v9d-legs-side.is-dragon { background: rgba(31, 51, 100, .06); border-left-color: var(--d-navy); }
+.v9d-legs-side.is-tiger { background: rgba(184, 50, 42, .06); border-left-color: var(--d-red); }
+.v9d-legs-row.is-head .v9d-legs-side { padding: 4px; }
+.v9d-legs-title { grid-column: 1 / 4; text-align: center; }
+.v9d-legs-num { text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; }
+.v9d-legs-row.is-head .v9d-legs-num { font-weight: 800; }
+.v9d-legs-row.is-playing .v9d-legs-side, .v9d-legs-row.is-playing > span:first-child { background: var(--d-gold-soft); }
+.v9d-legs-row.is-later { color: #aa9f8d; }
 .v9d-rank h3 { margin: 4px 0 6px; font-size: 15px; font-weight: 900; }
 .v9d-rank ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .v9d-rank li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 10px; background: #faf6ec; font-size: 13px; font-weight: 700; }

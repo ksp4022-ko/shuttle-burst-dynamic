@@ -77,6 +77,19 @@ function pairText(pair: { name: string }[]) {
   return pair.map((p) => p.name || "未指定").join("＋") || "—";
 }
 
+// A pair as three cells (name ＋ name), so the ＋ sits in a fixed column and
+// lines up from row to row.
+function PairCells({ pair }: { pair: { name: string }[] }) {
+  const [a, b] = pair;
+  return (
+    <>
+      <span className="v9d-pa">{a ? a.name || "未指定" : "—"}</span>
+      <span className="v9d-pplus">{b ? "＋" : ""}</span>
+      <span className="v9d-pb">{b ? b.name || "未指定" : ""}</span>
+    </>
+  );
+}
+
 type PairRow = {
   team: V9DrawTeamKey;
   leg: number;
@@ -139,42 +152,51 @@ export function V9ScoreView({
           : `第 ${score.currentLeg} 棒／共 ${score.legCount} 棒・打到 ${score.target} 分`}
       </p>
       {current && !score.winner ? (
-        <div className="v9d-oncourt">
-          {TEAMS.map((team) => (
-            <div key={team} className={`is-${team}`}>
-              <span>場上</span>
-              <b>{pairText(current.pairs[team])}</b>
-            </div>
-          ))}
+        <div className="v9d-oncourt" aria-label="場上">
+          <p className="v9d-oncourt-label">場上・第 {current.leg} 棒</p>
+          <div className="v9d-oncourt-row is-dragon">
+            <span className="v9d-oncourt-team">龍</span>
+            <PairCells pair={current.pairs.dragon} />
+          </div>
+          <div className="v9d-vs">VS</div>
+          <div className="v9d-oncourt-row is-tiger">
+            <span className="v9d-oncourt-team">虎</span>
+            <PairCells pair={current.pairs.tiger} />
+          </div>
         </div>
       ) : null}
       {compact ? null : (
         <>
-          <table className="v9d-legs">
-            <thead>
-              <tr>
-                <th>棒</th>
-                <th>龍隊搭檔</th>
-                <th>分</th>
-                <th>虎隊搭檔</th>
-                <th>分</th>
-              </tr>
-            </thead>
-            <tbody>
-              {score.legs.map((leg) => (
-                <tr
-                  key={leg.leg}
-                  className={leg.playing ? "is-playing" : leg.points ? "" : "is-later"}
-                >
-                  <td>{leg.leg}</td>
-                  <td>{pairText(leg.pairs.dragon)}</td>
-                  <td className="is-num">{leg.points ? leg.points.dragon : ""}</td>
-                  <td>{pairText(leg.pairs.tiger)}</td>
-                  <td className="is-num">{leg.points ? leg.points.tiger : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="v9d-legs" role="table" aria-label="各棒搭檔與得分">
+            <div className="v9d-legs-row is-head" role="row">
+              <span role="columnheader">棒</span>
+              <span className="v9d-legs-side is-dragon" role="columnheader">
+                <span className="v9d-legs-title">龍隊搭檔</span>
+                <span className="v9d-legs-num">分</span>
+              </span>
+              <span className="v9d-legs-side is-tiger" role="columnheader">
+                <span className="v9d-legs-title">虎隊搭檔</span>
+                <span className="v9d-legs-num">分</span>
+              </span>
+            </div>
+            {score.legs.map((leg) => (
+              <div
+                key={leg.leg}
+                role="row"
+                className={`v9d-legs-row${leg.playing ? " is-playing" : leg.points ? "" : " is-later"}`}
+              >
+                <span className="v9d-legs-leg" role="cell">
+                  {leg.leg}
+                </span>
+                {TEAMS.map((team) => (
+                  <span key={team} className={`v9d-legs-side is-${team}`} role="cell">
+                    <PairCells pair={leg.pairs[team]} />
+                    <span className="v9d-legs-num">{leg.points ? leg.points[team] : ""}</span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
           {rows.length ? (
             <div className="v9d-rank">
               <h3>每組得分排行</h3>
