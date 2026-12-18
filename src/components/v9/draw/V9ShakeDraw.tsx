@@ -32,6 +32,21 @@ const FLY_MS = 900;
 const STOP_HINTS = ["搖起來！", "不要停！", "繼續搖！"];
 const MISS_HINTS = ["大力搖久一點！", "跳著搖！", "差一點！再搖一次", "籤卡住了，再用力搖！"];
 
+// The sticks in the tube: left (%), height, lean, sink. Staggered on purpose.
+const STICKS: Array<[number, number, number, number]> = [
+  [0, 58, -11, 6],
+  [13, 76, -5, 0],
+  [25, 52, -8, 10],
+  [38, 84, 1, 2],
+  [51, 64, 6, 8],
+  [63, 78, 3, 0],
+  [77, 56, 10, 5],
+];
+// Tube swing: lean per m/s² of sideways gravity, extra kick per shake, cap.
+const TILT_PER_G = 3.6;
+const KICK_MAX = 20;
+const TILT_MAX = 38;
+
 type MotionPermission = { requestPermission?: () => Promise<"granted" | "denied"> };
 type Mode = "idle" | "motion" | "hold" | "miss" | "flying" | "reveal" | "shown";
 
@@ -57,10 +72,18 @@ function Tube({ className, tilt }: { className: string; tilt: number }) {
       aria-hidden="true"
     >
       <div className="v9d-sticks">
-        {Array.from({ length: 7 }, (_, i) => (
+        {STICKS.map(([x, h, r, y], i) => (
           <i
             key={i}
-            style={{ "--i": i, "--h": `${46 + ((i * 13) % 24)}px` } as React.CSSProperties}
+            style={
+              {
+                "--i": i,
+                "--x": `${x}%`,
+                "--h": `${h}px`,
+                "--r": `${r}deg`,
+                "--y": `${y}px`,
+              } as React.CSSProperties
+            }
           />
         ))}
       </div>
@@ -189,10 +212,13 @@ export function V9ShakeDraw({
       const now = { x: a.x, y: a.y, z: a.z };
       const prevA = last.current;
       last.current = now;
-      setTilt(Math.max(-22, Math.min(22, now.x * 2.4)));
       if (!prevA) return;
       const delta =
         Math.abs(now.x - prevA.x) + Math.abs(now.y - prevA.y) + Math.abs(now.z - prevA.z);
+      // Lean with the phone, plus a kick to either side on each shake.
+      const kick =
+        delta > SHAKE_DELTA ? (Math.random() < 0.5 ? -1 : 1) * Math.min(KICK_MAX, delta * 0.7) : 0;
+      setTilt(Math.max(-TILT_MAX, Math.min(TILT_MAX, now.x * TILT_PER_G + kick)));
       if (delta > SHAKE_DELTA) {
         lastShake.current = performance.now();
         const strength = Math.min(1, (delta - SHAKE_DELTA) / (STRONG_DELTA - SHAKE_DELTA));
@@ -208,7 +234,7 @@ export function V9ShakeDraw({
   useEffect(() => {
     if (mode !== "hold" && mode !== "motion") return;
     const timer = window.setInterval(() => {
-      if (holding.current) setTilt((t) => (t > 0 ? -16 : 16));
+      if (holding.current) setTilt((t) => (t > 0 ? -28 : 28));
     }, 110);
     return () => window.clearInterval(timer);
   }, [mode]);
