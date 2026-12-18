@@ -320,6 +320,10 @@ const V9_DRAW_CSS = `
 .v9d-shake-full .v9d-shake-tip, .v9d-shake-full .v9d-small { color: rgba(255, 255, 255, .86); text-align: center; }
 .v9d-shake-full .v9d-tube { width: 130px; height: 250px; }
 .v9d-shake-full .v9d-energy { width: 100%; height: 16px; border-color: var(--d-gold); background: rgba(255, 255, 255, .12); }
+.v9d-page .v9d-shake-full .v9d-mini {
+  min-height: 44px; padding: 8px 16px; font-size: 15px; color: var(--d-gold-soft); background: rgba(255, 255, 255, .08);
+  border-color: var(--d-gold); -webkit-touch-callout: none;
+}
 .v9d-shake-full .v9d-hold-btn { width: 100%; min-height: 64px; font-size: 20px; -webkit-touch-callout: none; }
 .v9d-shake-close {
   position: absolute; z-index: 2; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 40px; height: 40px; border-radius: 50%;
