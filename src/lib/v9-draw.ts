@@ -11,6 +11,8 @@ export type V9DrawMember = {
   name: string;
   captain: boolean;
   leg: number | null;
+  // 示範模式的管理員視角 only; the player API never sends it.
+  gender?: "F" | "M";
 };
 
 export type V9DrawTeam = {

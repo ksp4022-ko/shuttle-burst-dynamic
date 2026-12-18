@@ -1,9 +1,10 @@
 // DRAW-V9: 分組抽籤 page (/v9test/draw/?event=<id>). LINE login, then only
 // the meetup's locked roster may enter. The Worker (V6-050) draws; this page
-// plays the 龍虎對決翻牌 rite (V9DrawCeremony), shows the 龍隊 / 虎隊 board
+// plays the 竹籤筒搖籤 rite (V9ShakeDraw), shows the 龍隊 / 虎隊 board
 // (polled every 3s), the captain's batting order (saved as often as needed,
 // locked by the admin) and the relay score. 示範模式 (?demo=1, /v9test only)
-// runs on browser demo data and adds the 搖籤版 rite and the 管理員視角.
+// runs on browser demo data and adds the 翻牌版 rite (V9DrawCeremony, for
+// comparison) and the 管理員視角.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useV8LineAuth } from "@/hooks/use-v8-line-auth";
 import {
@@ -73,7 +74,7 @@ export function V9DrawPage() {
   // The rite overlay: open while drawing; team null until the Worker answers.
   const [ceremony, setCeremony] = useState<{ team: V9DrawTeamKey | null } | null>(null);
   // 示範模式 only.
-  const [rite, setRite] = useState<"flip" | "shake">("flip");
+  const [rite, setRite] = useState<"flip" | "shake">("shake");
   const [adminView, setAdminView] = useState(false);
   const [demoRound, setDemoRound] = useState(0);
   const seq = useRef(0);
@@ -262,7 +263,7 @@ export function V9DrawPage() {
             <section className="v9d-draw" aria-live="polite">
               {data.board.status !== "open" ? (
                 <div className="v9d-wait">抽籤尚未開放，請等管理員開放。</div>
-              ) : demo && rite === "shake" ? (
+              ) : !demo || rite === "shake" ? (
                 <V9ShakeDraw
                   key={`shake-${demoRound}`}
                   team={myTeam}

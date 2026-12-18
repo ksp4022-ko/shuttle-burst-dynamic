@@ -85,7 +85,12 @@ export function V9DrawDemoAdmin({ onChanged }: { onChanged: () => void }) {
             const names = new Map(t.members.map((m) => [m.signupId, m.name]));
             return (
               <div key={team} className={`v9d-admin-team is-${team}`}>
-                <h4>{V9_DRAW_TEAM_NAME[team]}</h4>
+                <h4>
+                  {V9_DRAW_TEAM_NAME[team]} {t.members.length}/{t.size}
+                  <small>
+                    女 {t.femaleDrawn}/{t.femaleSlots}
+                  </small>
+                </h4>
                 <label>
                   隊長
                   <select
@@ -101,28 +106,45 @@ export function V9DrawDemoAdmin({ onChanged }: { onChanged: () => void }) {
                     ))}
                   </select>
                 </label>
+                <ul className="v9d-admin-members">
+                  {t.members.map((m) => (
+                    <li key={m.signupId}>
+                      {m.name}
+                      {m.gender === "F" ? <em className="v9d-tag is-f">女</em> : null}
+                      {m.captain ? <em className="v9d-tag is-cap">隊長</em> : null}
+                    </li>
+                  ))}
+                </ul>
                 {t.lineupSaved ? (
-                  <ol className="v9d-admin-order">
-                    {t.lineup.map((id) => (
-                      <li key={id}>{names.get(id)}</li>
-                    ))}
-                    {t.extraPartnerSignupId ? (
-                      <li className="is-extra">
-                        最後一棒：1 號＋{names.get(t.extraPartnerSignupId)}
-                      </li>
-                    ) : null}
-                  </ol>
+                  <div className="v9d-admin-draft">
+                    <span>{t.lineupLocked ? "棒次（已公開）" : "隊長已儲存（未公開）"}</span>
+                    <ol className="v9d-admin-order">
+                      {t.lineup.map((id) => (
+                        <li key={id}>{names.get(id)}</li>
+                      ))}
+                      {t.extraPartnerSignupId ? (
+                        <li className="is-extra">
+                          最後一棒：1 號＋{names.get(t.extraPartnerSignupId)}
+                        </li>
+                      ) : null}
+                    </ol>
+                  </div>
                 ) : (
-                  <p className="v9d-small">隊長還沒儲存棒次</p>
+                  <p className="v9d-small">
+                    {t.captainSignupId ? "隊長還沒儲存棒次" : "先指定隊長"}
+                  </p>
                 )}
                 <button
                   type="button"
                   className={`v9d-mini${t.lineupLocked ? " is-on" : ""}`}
-                  disabled={!t.lineupSaved}
+                  disabled={!t.lineupSaved || (t.lineupLocked && score.started)}
                   onClick={() => run(() => demoAdminLock(team, !t.lineupLocked))}
                 >
-                  {t.lineupLocked ? "已鎖定（按此解鎖）" : "鎖定棒次"}
+                  {t.lineupLocked ? (score.started ? "已鎖定（記分中）" : "解鎖棒次") : "鎖定棒次"}
                 </button>
+                {t.lineupLocked && score.started ? (
+                  <p className="v9d-small">要改棒次請先清除比分。</p>
+                ) : null}
               </div>
             );
           })}

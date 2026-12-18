@@ -274,7 +274,11 @@ export function DrawCard({
                 <button
                   type="button"
                   className={`ctl-act${team.lineupLocked ? "" : " is-pay"}`}
-                  disabled={writing || (!team.lineupLocked && !team.lineupSaved)}
+                  disabled={
+                    writing ||
+                    (!team.lineupLocked && !team.lineupSaved) ||
+                    (team.lineupLocked && board.score.started)
+                  }
                   onClick={() =>
                     run(
                       () =>
@@ -285,7 +289,11 @@ export function DrawCard({
                     )
                   }
                 >
-                  {team.lineupLocked ? "解鎖棒次" : "鎖定棒次"}
+                  {team.lineupLocked
+                    ? board.score.started
+                      ? "記分中（清除比分才能解鎖）"
+                      : "解鎖棒次"
+                    : "鎖定棒次"}
                 </button>
               </div>
             );

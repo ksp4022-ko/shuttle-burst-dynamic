@@ -433,6 +433,14 @@ const V9_DRAW_CSS = `
 .v9d-admin-team.is-tiger { border-color: var(--d-red); }
 .v9d-admin-team h4 { margin: 0; font-size: 15px; font-weight: 900; }
 .v9d-admin-team label { display: grid; gap: 3px; font-size: 12px; font-weight: 800; }
+.v9d-admin-team h4 small { margin-left: 6px; font-size: 11px; font-weight: 800; color: var(--d-muted); }
+.v9d-admin-members { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 13px; font-weight: 700; }
+.v9d-admin-members li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.v9d-tag { font-style: normal; font-size: 10.5px; font-weight: 900; border-radius: 6px; padding: 0 5px; border: 1.5px solid var(--d-ink); }
+.v9d-tag.is-f { background: #fde3e7; color: #b3264a; border-color: #b3264a; }
+.v9d-tag.is-cap { background: var(--d-gold); }
+.v9d-admin-draft { display: grid; gap: 2px; padding: 6px; border-radius: 10px; background: rgba(216, 169, 60, .14); }
+.v9d-admin-draft > span { font-size: 11.5px; font-weight: 900; color: var(--d-muted); }
 .v9d-admin-order { margin: 0; padding-left: 18px; font-size: 13px; font-weight: 700; }
 .v9d-admin-order .is-extra { list-style: none; margin-left: -18px; color: var(--d-muted); font-size: 12px; }
 .v9d-admin-row { display: flex; flex-wrap: wrap; gap: 6px; }
