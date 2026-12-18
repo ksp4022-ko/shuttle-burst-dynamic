@@ -1,9 +1,14 @@
-// DRAW-V9 captain's batting order: drag or ▲▼, save as often as needed;
-// others see it only once the admin locks it. A team one player short of
+// DRAW-V9 captain's batting order: drag or ▲▼; every change saves itself
+// shortly after (the button saves at once), as often as needed; others see
+// it only once the admin locks it. While locked the section stays, saying
+// so, and comes back editable when the admin unlocks. A team one player short of
 // the legs also picks who plays the last leg with player 1.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Reorder, useDragControls } from "motion/react";
 import type { V9DrawMe, V9DrawMember, V9DrawTeam, V9DrawTeamKey } from "@/lib/v9-draw";
+
+// Wait this long after the last change before saving by itself.
+const AUTOSAVE_MS = 900;
 
 function errorText(reason: unknown) {
   return (reason as { message?: string } | null)?.message || "儲存失敗，請稍後再試。";
@@ -36,8 +41,52 @@ export function V9DrawLineup({
   const [error, setError] = useState("");
   const complete = board.members.length >= board.size;
   const short = order.length < legCount;
+  // Bumped on every change; a save only clears "dirty" if nothing changed
+  // while it was on the way.
+  const version = useRef(0);
+  const first = order[0]?.signupId || "";
+  const extraOk = !short || Boolean(extra && extra !== first);
 
-  if (board.lineupLocked) return null;
+  const save = async () => {
+    const sent = version.current;
+    setSending(true);
+    setError("");
+    try {
+      await onSave(
+        order.map((member) => member.signupId),
+        short ? extra || null : null,
+      );
+      if (version.current === sent) setDirty(false);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // Autosave: a change is saved shortly after, so the admin sees it without
+  // the captain having to remember the button.
+  useEffect(() => {
+    // Only after the captain changed something: an untouched first order is
+    // saved with the button, so the admin never sees an order nobody chose.
+    if (!dirty || version.current === 0 || sending || error || !extraOk) return;
+    if (!complete || board.lineupLocked) return;
+    const timer = window.setTimeout(() => void save(), AUTOSAVE_MS);
+    return () => window.clearTimeout(timer);
+    // save reads the latest order / extra through this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, sending, error, extraOk, complete, board.lineupLocked, order, extra]);
+
+  if (board.lineupLocked) {
+    return (
+      <section className={`v9d-lineup is-${team} is-locked`}>
+        <h2>排棒次（隊長）</h2>
+        <p className="v9d-small">
+          管理員已鎖定棒次，順序已公開。要修改請找管理員解鎖，解鎖後這裡會再開放調整。
+        </p>
+      </section>
+    );
+  }
   if (!complete) {
     return (
       <section className={`v9d-lineup is-${team}`}>
@@ -49,8 +98,10 @@ export function V9DrawLineup({
     );
   }
   const changed = (next: V9DrawMember[]) => {
+    version.current += 1;
     setOrder(next);
     setDirty(true);
+    setError("");
   };
   const move = (index: number, delta: number) => {
     const next = [...order];
@@ -60,28 +111,12 @@ export function V9DrawLineup({
     if (item) next.splice(target, 0, item);
     changed(next);
   };
-  const first = order[0]?.signupId || "";
-  const extraOk = !short || (extra && extra !== first);
-  const save = async () => {
-    setSending(true);
-    setError("");
-    try {
-      await onSave(
-        order.map((member) => member.signupId),
-        short ? extra || null : null,
-      );
-      setDirty(false);
-    } catch (reason) {
-      setError(errorText(reason));
-    } finally {
-      setSending(false);
-    }
-  };
   return (
     <section className={`v9d-lineup is-${team}`}>
       <h2>排棒次（隊長）</h2>
       <p className="v9d-small">
-        按住右邊的把手拖拉，或用 ▲▼ 調整，可以重複儲存。管理員鎖定前，其他人看不到順序。
+        按住右邊的把手拖拉，或用 ▲▼
+        調整，改了會自動儲存，可以一直改。管理員鎖定前，其他人看不到順序。
       </p>
       <Reorder.Group axis="y" values={order} onReorder={changed} className="v9d-order">
         {order.map((member, index) => (
@@ -105,8 +140,10 @@ export function V9DrawLineup({
           <select
             value={extra}
             onChange={(e) => {
+              version.current += 1;
               setExtra(e.target.value);
               setDirty(true);
+              setError("");
             }}
           >
             <option value="">請選擇</option>
@@ -125,7 +162,13 @@ export function V9DrawLineup({
         onClick={save}
         disabled={sending || !extraOk || !dirty}
       >
-        {sending ? "儲存中…" : dirty ? "儲存棒次" : "已儲存，等管理員鎖定"}
+        {sending
+          ? "儲存中…"
+          : dirty
+            ? extraOk
+              ? "儲存棒次（稍後會自動儲存）"
+              : `先選第 ${legCount} 棒搭檔`
+            : "✓ 已儲存，等管理員鎖定"}
       </button>
     </section>
   );
