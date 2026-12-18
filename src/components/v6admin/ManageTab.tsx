@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { MEETUP_TIME_OPTIONS, composeMeetupName, parseMeetupName } from "@/lib/meetup-name";
 import {
   adminApi,
@@ -15,6 +15,7 @@ import {
 } from "@/lib/v6admin-api";
 import { errText, runWrite, useToast, type WriteLock } from "@/lib/v6admin-write";
 import { SegButton, Sheet, Toast } from "./AdminParts";
+import { orderManageEvents } from "@/lib/v6admin-event-order";
 
 // ② 聚會管理: every event of the site (P2), plus the P4 writes: 開立新聚會,
 // 修改聚會, 同步季打成員, 刪除建錯聚會. Requests and payloads match the
@@ -57,20 +58,29 @@ export function ManageTab({
   const [sheetError, setSheetError] = useState("");
   const [toast, showToast] = useToast();
 
-  const events = [...dashboard.events].sort((a, b) => b.eventDate.localeCompare(a.eventDate));
+  const events = orderManageEvents(dashboard.events, taipeiToday());
+  const closedCount = events.filter((event) => event.status === "closed").length;
   const testCount = events.filter((e) => e.eventKind === "test").length;
-  // T-33: events grouped by season, newest season first (by its latest event).
+  // Group the display-ordered events by season and closed status. Closed
+  // seasons stay together at the bottom, separate from upcoming meetups.
   const seasonName = new Map(dashboard.seasons.map((x) => [x.id, x.name]));
-  const seasonGroups: { key: string; name: string; events: typeof events }[] = [];
+  const seasonGroups: { key: string; name: string; closed: boolean; events: typeof events }[] = [];
   for (const e of events) {
-    const key = e.seasonId || "none";
+    const closed = e.status === "closed";
+    const key = `${closed ? "closed" : "current"}:${e.seasonId || "none"}`;
     let group = seasonGroups.find((g) => g.key === key);
     if (!group) {
-      group = { key, name: (e.seasonId && seasonName.get(e.seasonId)) || "未分季", events: [] };
+      group = {
+        key,
+        name: (e.seasonId && seasonName.get(e.seasonId)) || "未分季",
+        closed,
+        events: [],
+      };
       seasonGroups.push(group);
     }
     group.events.push(e);
   }
+  const firstClosedKey = seasonGroups.find((group) => group.closed)?.key;
   const [openSeasons, setOpenSeasons] = useState<Record<string, boolean>>({});
 
   function open(p: Pending) {
@@ -129,9 +139,8 @@ export function ManageTab({
         </div>
       </section>
 
-      {/* T-33: one card per season (newest first), collapsible; the header
-          counts are the season's 總聚會／正式／測試, the rows follow the
-          filter above. */}
+      {/* Each season/status section keeps the existing filters and actions.
+          Upcoming meetups are first; the closed section is always last. */}
       {seasonGroups.length ? (
         seasonGroups.map((group) => {
           const rows = group.events.filter((e) =>
@@ -140,63 +149,73 @@ export function ManageTab({
           const tests = group.events.filter((e) => e.eventKind === "test").length;
           const isOpen = openSeasons[group.key] ?? group.key === seasonGroups[0]?.key;
           return (
-            <section key={group.key} className="ctl-card ctl-season-group">
-              <button
-                type="button"
-                className="ctl-season-head"
-                aria-expanded={isOpen}
-                onClick={() => setOpenSeasons((prev) => ({ ...prev, [group.key]: !isOpen }))}
-              >
-                <strong>{group.name}</strong>
-                <span className="ctl-season-pills">
-                  <span className="ctl-pill">總 {group.events.length}</span>
-                  <span className="ctl-pill green">正式 {group.events.length - tests}</span>
-                  <span className="ctl-pill blue">測試 {tests}</span>
-                </span>
-                <span className={`ctl-season-chev${isOpen ? " is-open" : ""}`} aria-hidden="true">
-                  ›
-                </span>
-              </button>
-              {isOpen ? (
-                rows.length ? (
-                  <ul className="ctl-rows">
-                    {rows.map((e) => (
-                      <li key={e.id}>
-                        <button
-                          type="button"
-                          className="ctl-event-row"
-                          disabled={writing}
-                          onClick={() => open({ kind: "actions", event: e })}
-                        >
-                          <span className="ctl-event-row-main">
-                            <strong>
-                              {shortDate(e.eventDate)} {e.name}
-                            </strong>
-                            <small>
-                              正式 {e.confirmedCount}/{e.maxPeople}
-                              {e.waitingCount ? ` · 候補 ${e.waitingCount}` : ""}
-                              {e.leaveCount ? ` · 請假 ${e.leaveCount}` : ""}
-                              {e.unpaidPaymentCount ? ` · 未付 ${e.unpaidPaymentCount}` : ""}
-                            </small>
-                          </span>
-                          {/* T-37: 測試 above, the status always at the bottom. */}
-                          <span className="ctl-event-row-tags">
-                            {e.eventKind === "test" ? (
-                              <span className="ctl-pill blue">測試</span>
-                            ) : null}
-                            <span className={`ctl-pill ${statusTone(e.status)}`}>
-                              {eventStatusLabel(e.status)}
-                            </span>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="ctl-empty">這季沒有符合的聚會。</p>
-                )
+            <Fragment key={group.key}>
+              {group.key === firstClosedKey ? (
+                <section className="ctl-card" aria-label="已關閉聚會">
+                  <div className="ctl-card-title">
+                    <h2>已關閉</h2>
+                    <span className="ctl-sub">共 {closedCount} 場</span>
+                  </div>
+                </section>
               ) : null}
-            </section>
+              <section className="ctl-card ctl-season-group">
+                <button
+                  type="button"
+                  className="ctl-season-head"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenSeasons((prev) => ({ ...prev, [group.key]: !isOpen }))}
+                >
+                  <strong>{group.name}</strong>
+                  <span className="ctl-season-pills">
+                    <span className="ctl-pill">總 {group.events.length}</span>
+                    <span className="ctl-pill green">正式 {group.events.length - tests}</span>
+                    <span className="ctl-pill blue">測試 {tests}</span>
+                  </span>
+                  <span className={`ctl-season-chev${isOpen ? " is-open" : ""}`} aria-hidden="true">
+                    ›
+                  </span>
+                </button>
+                {isOpen ? (
+                  rows.length ? (
+                    <ul className="ctl-rows">
+                      {rows.map((e) => (
+                        <li key={e.id}>
+                          <button
+                            type="button"
+                            className="ctl-event-row"
+                            disabled={writing}
+                            onClick={() => open({ kind: "actions", event: e })}
+                          >
+                            <span className="ctl-event-row-main">
+                              <strong>
+                                {shortDate(e.eventDate)} {e.name}
+                              </strong>
+                              <small>
+                                正式 {e.confirmedCount}/{e.maxPeople}
+                                {e.waitingCount ? ` · 候補 ${e.waitingCount}` : ""}
+                                {e.leaveCount ? ` · 請假 ${e.leaveCount}` : ""}
+                                {e.unpaidPaymentCount ? ` · 未付 ${e.unpaidPaymentCount}` : ""}
+                              </small>
+                            </span>
+                            {/* T-37: 測試 above, the status always at the bottom. */}
+                            <span className="ctl-event-row-tags">
+                              {e.eventKind === "test" ? (
+                                <span className="ctl-pill blue">測試</span>
+                              ) : null}
+                              <span className={`ctl-pill ${statusTone(e.status)}`}>
+                                {eventStatusLabel(e.status)}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="ctl-empty">這季沒有符合的聚會。</p>
+                  )
+                ) : null}
+              </section>
+            </Fragment>
           );
         })
       ) : (
