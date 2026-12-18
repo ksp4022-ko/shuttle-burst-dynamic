@@ -2,15 +2,29 @@
 // names, score, the pairs on court, each leg's pair points and the pair
 // ranking, refreshed every 2s. ?demo=1 (/v9test only) shows the 示範模式 data
 // (src/lib/v9-draw-demo.ts), updated by its 管理員視角 in another tab.
+// Scoring is here too: tap the blue / red score for +1 (no login, by
+// decision; a tap within 0.4s of the last one on that team is ignored),
+// "復原上一分" takes the last point back; the screen stays awake while
+// scoring. Clearing the score stays in V10.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchV9Scoreboard, type V9ScoreboardData } from "@/lib/v9-draw";
-import { demoScoreboard } from "@/lib/v9-draw-demo";
+import {
+  fetchV9Scoreboard,
+  postV9Score,
+  postV9ScoreUndo,
+  type V9DrawTeamKey,
+  type V9ScoreboardData,
+} from "@/lib/v9-draw";
+import { demoScoreboard, demoScoreboardScore, demoScoreboardUndo } from "@/lib/v9-draw-demo";
 import { isV9TestRoute } from "@/lib/v9-route";
 import { V9PreviewBadge } from "../V9PreviewBadge";
 import { V9DrawStyles } from "./V9DrawStyles";
 import { V9DrawTeams, V9ScoreView } from "./V9DrawBoard";
 
 const POLL_MS = 2000;
+// A second tap on the same team this soon counts as a slip, not a point.
+const TAP_GAP_MS = 400;
+
+type WakeLockLike = { release: () => Promise<void> };
 
 export function V9ScorePage() {
   // Read after mount (the prerendered page has no query string).
@@ -23,9 +37,17 @@ export function V9ScorePage() {
   const [data, setData] = useState<V9ScoreboardData | null>(null);
   const [error, setError] = useState("");
   const seq = useRef(0);
+  const [pending, setPending] = useState<Record<V9DrawTeamKey, number>>({ dragon: 0, tiger: 0 });
+  const pendingCount = useRef(0);
+  const lastTap = useRef<Record<V9DrawTeamKey, number>>({ dragon: 0, tiger: 0 });
+  const tapSeq = useRef(0);
+  const [undoBusy, setUndoBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!source?.eventId) return;
+    // While taps are on the way their answers bring the score; a poll now
+    // could count a point twice for a moment.
+    if (pendingCount.current > 0) return;
     const mine = ++seq.current;
     try {
       const next = source.demo ? await demoScoreboard() : await fetchV9Scoreboard(source.eventId);
@@ -46,6 +68,75 @@ export function V9ScorePage() {
     }, POLL_MS);
     return () => window.clearInterval(timer);
   }, [source, load]);
+
+  const score = async (team: V9DrawTeamKey) => {
+    if (!source?.eventId) return;
+    const now = Date.now();
+    if (now - lastTap.current[team] < TAP_GAP_MS) return;
+    lastTap.current[team] = now;
+    const mine = ++tapSeq.current;
+    seq.current++;
+    pendingCount.current += 1;
+    setPending((cur) => ({ ...cur, [team]: cur[team] + 1 }));
+    try {
+      const next = source.demo
+        ? await demoScoreboardScore(team)
+        : await postV9Score(source.eventId, team);
+      if (mine === tapSeq.current) setData(next);
+      setError("");
+    } catch (reason) {
+      setError((reason as Error)?.message || "記分失敗，請再按一次。");
+    } finally {
+      pendingCount.current -= 1;
+      setPending((cur) => ({ ...cur, [team]: Math.max(0, cur[team] - 1) }));
+      if (pendingCount.current === 0 && mine !== tapSeq.current) void load();
+    }
+  };
+
+  const undo = async () => {
+    if (!source?.eventId || undoBusy || pendingCount.current > 0) return;
+    setUndoBusy(true);
+    seq.current++;
+    try {
+      const next = source.demo ? await demoScoreboardUndo() : await postV9ScoreUndo(source.eventId);
+      tapSeq.current++;
+      setData(next);
+      setError("");
+    } catch (reason) {
+      setError((reason as Error)?.message || "復原失敗，請再試一次。");
+    } finally {
+      setUndoBusy(false);
+    }
+  };
+
+  // Keep the screen on while the game is being scored.
+  const scoring = Boolean(data?.board.score.ready && !data.board.score.winner);
+  useEffect(() => {
+    if (!scoring) return;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: "screen") => Promise<WakeLockLike> };
+    };
+    if (!nav.wakeLock) return;
+    let lock: WakeLockLike | null = null;
+    let stopped = false;
+    const take = () => {
+      if (document.visibilityState !== "visible" || !nav.wakeLock) return;
+      nav.wakeLock
+        .request("screen")
+        .then((got) => {
+          if (stopped) void got.release().catch(() => undefined);
+          else lock = got;
+        })
+        .catch(() => undefined);
+    };
+    take();
+    document.addEventListener("visibilitychange", take);
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", take);
+      if (lock) void lock.release().catch(() => undefined);
+    };
+  }, [scoring]);
 
   let content: React.ReactNode;
   if (!source) content = <p className="v9d-wait">讀取中…</p>;
@@ -82,9 +173,14 @@ export function V9ScorePage() {
             <div className="v9d-demo">示範模式：比分來自這支手機的示範資料。</div>
           ) : null}
         </header>
-        <V9ScoreView score={data.board.score} />
+        <V9ScoreView
+          score={data.board.score}
+          {...(data.board.score.ready
+            ? { taps: { onScore: score, onUndo: undo, pending, undoBusy } }
+            : {})}
+        />
         <V9DrawTeams board={data.board} />
-        {error ? <div className="v9d-notice">更新失敗，顯示的是先前的比分：{error}</div> : null}
+        {error ? <div className="v9d-notice">{error}</div> : null}
       </>
     );
 

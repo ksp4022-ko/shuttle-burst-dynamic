@@ -102,6 +102,22 @@ export function fetchV9Scoreboard(eventId: string, signal?: AbortSignal) {
   });
 }
 
+// Scoring from the scoreboard (no login, by decision): +1 for a team, or
+// take back the last point. Clearing stays in V10.
+export function postV9Score(eventId: string, team: V9DrawTeamKey) {
+  return alphaFetch<V9ScoreboardData>(`/events/${enc(eventId)}/draw/score`, {
+    method: "POST",
+    body: JSON.stringify({ team }),
+  });
+}
+
+export function postV9ScoreUndo(eventId: string) {
+  return alphaFetch<V9ScoreboardData>(`/events/${enc(eventId)}/draw/score-undo`, {
+    method: "POST",
+    body: "{}",
+  });
+}
+
 export const V9_DRAW_TEAM_NAME: Record<V9DrawTeamKey, string> = {
   dragon: "龍隊",
   tiger: "虎隊",

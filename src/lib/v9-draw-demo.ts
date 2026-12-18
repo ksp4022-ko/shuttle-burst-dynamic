@@ -343,6 +343,19 @@ export async function demoScoreboard() {
   return { event: DEMO_EVENT(), board: board(state, false) };
 }
 
+// Scoring from the scoreboard: the same rules as the admin +1 / undo.
+export async function demoScoreboardScore(team: V9RelayTeam) {
+  demoAdminScore(team);
+  await pause(150);
+  return demoScoreboard();
+}
+
+export async function demoScoreboardUndo() {
+  demoAdminUndo();
+  await pause(150);
+  return demoScoreboard();
+}
+
 // --- admin view ---
 
 export type V9DemoAdmin = {

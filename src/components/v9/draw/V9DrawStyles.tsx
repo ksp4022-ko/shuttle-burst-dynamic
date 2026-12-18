@@ -391,6 +391,20 @@ const V9_DRAW_CSS = `
 .v9d-score-side.is-win { box-shadow: 0 0 0 4px var(--d-gold); }
 .v9d-score-side span { display: block; font-size: 15px; font-weight: 900; color: var(--d-gold-soft); letter-spacing: .1em; }
 .v9d-score-side strong { display: block; font-size: 56px; line-height: 1.05; font-weight: 900; font-variant-numeric: tabular-nums; }
+.v9d-page .v9d-score-side.is-tap {
+  position: relative; display: block; width: 100%; font: inherit; color: #fff; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  box-shadow: 0 5px 0 var(--d-ink); transition: transform .08s ease, box-shadow .08s ease;
+}
+.v9d-page .v9d-score-side.is-tap:active { transform: translateY(4px) scale(.98); box-shadow: 0 1px 0 var(--d-ink); }
+.v9d-score-side.is-tap strong { font-size: 72px; }
+.v9d-score-side.is-tap em { display: block; font-style: normal; font-size: 12px; font-weight: 800; color: rgba(255, 255, 255, .75); }
+.v9d-pop {
+  position: absolute; left: 50%; top: 38%; font-style: normal; font-size: 34px; font-weight: 900; color: var(--d-gold-soft);
+  text-shadow: 0 3px 0 var(--d-ink); pointer-events: none; animation: v9d-pop-up .7s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes v9d-pop-up { 0% { transform: translate(-50%, 10px) scale(.6); opacity: 0; } 25% { opacity: 1; transform: translate(-50%, -14px) scale(1.15); } 100% { transform: translate(-50%, -60px) scale(1); opacity: 0; } }
+.v9d-tap-row { display: flex; justify-content: center; }
 .v9d-score-meta { margin: 0; text-align: center; font-size: 15px; font-weight: 900; }
 .v9d-score.is-over .v9d-score-meta { color: var(--d-red); font-size: 18px; }
 .v9d-oncourt { display: grid; gap: 4px; padding: 8px 10px 10px; border-radius: 14px; background: #faf6ec; }
@@ -495,7 +509,7 @@ const V9_DRAW_CSS = `
   .v9d-members li { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .v9d-tube, .v9d-tube.is-live .v9d-sticks i, .v9d-seal, .v9d-stick-card, .v9d-miss, .v9d-hint, .v9d-shake-reveal { animation: none; transition: none; }
+  .v9d-tube, .v9d-tube.is-live .v9d-sticks i, .v9d-seal, .v9d-stick-card, .v9d-miss, .v9d-hint, .v9d-shake-reveal, .v9d-pop { animation: none; transition: none; }
   .v9d-card { transition: none; }
   .v9d-card.is-shaking { animation: none; opacity: .7; }
 }

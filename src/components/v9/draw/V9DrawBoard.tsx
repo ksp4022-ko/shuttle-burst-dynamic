@@ -1,7 +1,7 @@
 // DRAW-V9 board (both teams, progress; orders only once the admin locked
 // them) and the relay score view (big score, leg, pairs on court, each leg's
 // pair points, and the pair ranking: points for / against / net).
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import type { V9DrawBoard as Board, V9DrawTeam, V9DrawTeamKey } from "@/lib/v9-draw";
 import { V9_DRAW_TEAM_NAME } from "@/lib/v9-draw";
 import type { V9RelayScore } from "@/lib/v9-relay";
@@ -117,13 +117,26 @@ function pairRows(score: V9RelayScore): PairRow[] {
   return rows.sort((a, b) => b.for - b.against - (a.for - a.against) || b.for - a.for);
 }
 
+// Scoring on the scoreboard: tap the blue / red score for +1; pending taps
+// are shown at once (the server answer follows), undo takes the last back.
+export type V9ScoreTaps = {
+  onScore: (team: V9DrawTeamKey) => void;
+  onUndo: () => void;
+  pending: Record<V9DrawTeamKey, number>;
+  undoBusy: boolean;
+};
+
 export function V9ScoreView({
   score,
   compact = false,
+  taps,
 }: {
   score: V9RelayScore;
   compact?: boolean;
+  taps?: V9ScoreTaps;
 }) {
+  // A "+1" that floats up on each tap (keyed so every tap replays it).
+  const [pops, setPops] = useState<Record<V9DrawTeamKey, number>>({ dragon: 0, tiger: 0 });
   if (!score.ready) {
     return (
       <section className="v9d-score is-waiting">
@@ -133,20 +146,57 @@ export function V9ScoreView({
     );
   }
   const current = score.legs[score.currentLeg - 1];
+  const canTap = Boolean(taps) && !score.winner;
+  const shown = (team: V9DrawTeamKey) =>
+    Math.min(score.target, score.totals[team] + (taps ? taps.pending[team] : 0));
   const rows = pairRows(score);
   return (
     <section className={`v9d-score${score.winner ? " is-over" : ""}`} aria-live="polite">
       <div className="v9d-score-top">
-        {TEAMS.map((team) => (
-          <div
-            key={team}
-            className={`v9d-score-side is-${team}${score.winner === team ? " is-win" : ""}`}
-          >
-            <span>{V9_DRAW_TEAM_NAME[team]}</span>
-            <strong>{score.totals[team]}</strong>
-          </div>
-        ))}
+        {TEAMS.map((team) =>
+          canTap && taps ? (
+            <button
+              key={team}
+              type="button"
+              className={`v9d-score-side is-${team} is-tap`}
+              aria-label={`${V9_DRAW_TEAM_NAME[team]} 加 1 分`}
+              onClick={() => {
+                setPops((cur) => ({ ...cur, [team]: cur[team] + 1 }));
+                taps.onScore(team);
+              }}
+            >
+              <span>{V9_DRAW_TEAM_NAME[team]}</span>
+              <strong>{shown(team)}</strong>
+              <em>點一下 ＋1</em>
+              {pops[team] ? (
+                <i className="v9d-pop" key={pops[team]} aria-hidden="true">
+                  ＋1
+                </i>
+              ) : null}
+            </button>
+          ) : (
+            <div
+              key={team}
+              className={`v9d-score-side is-${team}${score.winner === team ? " is-win" : ""}`}
+            >
+              <span>{V9_DRAW_TEAM_NAME[team]}</span>
+              <strong>{shown(team)}</strong>
+            </div>
+          ),
+        )}
       </div>
+      {taps ? (
+        <div className="v9d-tap-row">
+          <button
+            type="button"
+            className="v9d-mini"
+            disabled={taps.undoBusy || !score.started}
+            onClick={taps.onUndo}
+          >
+            {taps.undoBusy ? "復原中…" : "復原上一分"}
+          </button>
+        </div>
+      ) : null}
       <p className="v9d-score-meta">
         {score.winner
           ? `${V9_DRAW_TEAM_NAME[score.winner]}先到 ${score.target} 分，獲勝！`
