@@ -264,7 +264,7 @@ export function V9DrawPage() {
                 <div className="v9d-wait">抽籤尚未開放，請等管理員開放。</div>
               ) : demo && rite === "shake" ? (
                 <V9ShakeDraw
-                  key={`shake-${demoRound}-${myTeam ?? "none"}`}
+                  key={`shake-${demoRound}`}
                   team={myTeam}
                   disabled={!data.me.canDraw}
                   onDraw={requestDraw}

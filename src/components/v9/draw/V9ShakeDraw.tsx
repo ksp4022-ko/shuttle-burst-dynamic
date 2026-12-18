@@ -1,36 +1,75 @@
-// DRAW-V9 抽籤儀式 A 試做「竹籤筒＋搖手機」(示範頁 only, beside B): shake
-// the phone and the tube shakes with it, the sticks rattle. Filling the
-// gauge takes about 5-6s of steady shaking (it drains when you stop); the
-// first one or two full gauges are a MISS (the stick peeks out and drops
-// back) with a cheeky hint, so it takes 2-3 rounds; on the last one a stick
-// flies out and the brush stroke 龍 / 虎 with its red seal appears. iPhone
-// asks for motion access once; if it is refused or there is no motion
-// sensor, holding the button shakes instead (same timing and misses). The
-// team comes from the draw call, made when the stick flies; the shaking is
-// only the rite.
+// DRAW-V9 抽籤儀式 A 試做「竹籤筒＋搖手機」(示範頁 only, beside B). 「開始搖籤」
+// opens a full-screen stage: shake the phone and the tube shakes with it,
+// the sticks rattle. Filling the gauge takes about 5-6s of steady shaking
+// (harder shakes fill faster, it stops the moment you stop and drains after
+// a pause); the first one or two full gauges are a MISS (the stick peeks
+// out and drops back) with a cheeky hint, so it takes 2-3 rounds; on the
+// last one a stick flies out and the full-screen reveal (ink, streamers,
+// the brush stroke 龍 / 虎 stick card with its red seal) plays like the
+// 翻牌版. iPhone asks for motion access once; if it is refused or there is
+// no motion sensor, holding the button shakes instead (same timing and
+// misses). The team comes from the draw call, made when the stick flies;
+// the shaking is only the rite.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { V9_DRAW_TEAM_NAME, type V9DrawTeamKey } from "@/lib/v9-draw";
 
-// Steady shaking for this long fills the gauge.
+// Steady shaking for this long fills the gauge (at intensity 1).
 const FILL_MS = 5500;
-// A shake keeps the gauge filling for this long after it.
-const ACTIVE_MS = 350;
+// A shake keeps the gauge filling only this long after it, so the gauge
+// stops as soon as the hand does.
+const ACTIVE_MS = 180;
 // After this long without shaking the gauge drains (% per second).
-const IDLE_MS = 700;
-const DRAIN_PER_S = 22;
-// Change in acceleration that counts as a shake / a big (jumping) one.
-const SHAKE_DELTA = 11;
-const BIG_DELTA = 26;
-const BIG_BOOST = 1.5;
+const IDLE_MS = 450;
+const DRAIN_PER_S = 24;
+// Change in acceleration that counts as a shake; harder shakes (up to
+// STRONG_DELTA) fill faster, from MIN_RATE to MAX_RATE times.
+const SHAKE_DELTA = 10;
+const STRONG_DELTA = 34;
+const MIN_RATE = 0.8;
+const MAX_RATE = 1.45;
 const MISS_MS = 1300;
+const FLY_MS = 900;
 const STOP_HINTS = ["搖起來！", "不要停！", "繼續搖！"];
 const MISS_HINTS = ["大力搖久一點！", "跳著搖！", "差一點！再搖一次", "籤卡住了，再用力搖！"];
 
 type MotionPermission = { requestPermission?: () => Promise<"granted" | "denied"> };
-type Mode = "idle" | "motion" | "hold" | "miss" | "flying" | "shown";
+type Mode = "idle" | "motion" | "hold" | "miss" | "flying" | "reveal" | "shown";
 
 function pick<T>(list: T[]): T {
   return list[Math.floor(Math.random() * list.length)] as T;
+}
+
+function StickCard({ team }: { team: V9DrawTeamKey }) {
+  return (
+    <div className={`v9d-stick-card is-${team}`}>
+      <b className="v9d-brush">{team === "dragon" ? "龍" : "虎"}</b>
+      <em className="v9d-seal">{V9_DRAW_TEAM_NAME[team]}</em>
+      <p>{V9_DRAW_TEAM_NAME[team]}</p>
+    </div>
+  );
+}
+
+function Tube({ className, tilt }: { className: string; tilt: number }) {
+  return (
+    <div
+      className={`v9d-tube${className}`}
+      style={{ transform: `rotate(${tilt}deg)` }}
+      aria-hidden="true"
+    >
+      <div className="v9d-sticks">
+        {Array.from({ length: 7 }, (_, i) => (
+          <i
+            key={i}
+            style={{ "--i": i, "--h": `${46 + ((i * 13) % 24)}px` } as React.CSSProperties}
+          />
+        ))}
+      </div>
+      <div className="v9d-tube-body">
+        <span>籤</span>
+      </div>
+      <i className="v9d-stick-out" />
+    </div>
+  );
 }
 
 export function V9ShakeDraw({
@@ -47,11 +86,10 @@ export function V9ShakeDraw({
   const [tilt, setTilt] = useState(0);
   const [note, setNote] = useState("");
   const [hint, setHint] = useState<{ text: string; key: number } | null>(null);
-  const [round, setRound] = useState(1);
   const [result, setResult] = useState<V9DrawTeamKey | null>(team);
   const energyRef = useRef(0);
   const lastShake = useRef(0);
-  const boost = useRef(1);
+  const rate = useRef(1);
   const holding = useRef(false);
   // 1 or 2 misses before the stick comes out: 2-3 rounds in all.
   const missesLeft = useRef(1 + Math.floor(Math.random() * 2));
@@ -60,6 +98,14 @@ export function V9ShakeDraw({
   const firing = useRef(false);
   const hintKey = useRef(0);
   const stopHinted = useRef(false);
+
+  // Drawn elsewhere (another tab, the admin) while this page sits idle.
+  useEffect(() => {
+    if (team && mode === "idle") {
+      setResult(team);
+      setMode("shown");
+    }
+  }, [team, mode]);
 
   const say = (text: string) => {
     hintKey.current += 1;
@@ -70,12 +116,16 @@ export function V9ShakeDraw({
     if (firing.current) return;
     firing.current = true;
     setMode("flying");
+    const started = Date.now();
     const got = await onDraw();
-    window.setTimeout(() => {
-      setResult(got);
-      setMode(got ? "shown" : "idle");
-      firing.current = false;
-    }, 900);
+    window.setTimeout(
+      () => {
+        setResult(got);
+        setMode(got ? "reveal" : "idle");
+        firing.current = false;
+      },
+      Math.max(0, FLY_MS - (Date.now() - started)),
+    );
   }, [onDraw]);
 
   const full = useCallback(() => {
@@ -86,7 +136,6 @@ export function V9ShakeDraw({
       window.setTimeout(() => {
         energyRef.current = 0;
         setEnergy(0);
-        setRound((r) => r + 1);
         lastShake.current = 0;
         setMode(inputMode.current);
       }, MISS_MS);
@@ -103,11 +152,14 @@ export function V9ShakeDraw({
     const step = (now: number) => {
       const dt = Math.min(64, now - prev);
       prev = now;
-      if (holding.current) lastShake.current = now;
+      if (holding.current) {
+        lastShake.current = now;
+        rate.current = 1;
+      }
       const since = now - lastShake.current;
       let next = energyRef.current;
       if (lastShake.current && since < ACTIVE_MS) {
-        next += (dt / FILL_MS) * 100 * boost.current;
+        next += (dt / FILL_MS) * 100 * rate.current;
         stopHinted.current = false;
       } else if (since > IDLE_MS && next > 0) {
         next -= (dt / 1000) * DRAIN_PER_S;
@@ -143,7 +195,9 @@ export function V9ShakeDraw({
         Math.abs(now.x - prevA.x) + Math.abs(now.y - prevA.y) + Math.abs(now.z - prevA.z);
       if (delta > SHAKE_DELTA) {
         lastShake.current = performance.now();
-        boost.current = delta > BIG_DELTA ? BIG_BOOST : 1;
+        const strength = Math.min(1, (delta - SHAKE_DELTA) / (STRONG_DELTA - SHAKE_DELTA));
+        // Smooth it a little so one big jolt does not jump the gauge.
+        rate.current = rate.current * 0.6 + (MIN_RATE + (MAX_RATE - MIN_RATE) * strength) * 0.4;
       }
     };
     window.addEventListener("devicemotion", onMotion);
@@ -182,9 +236,16 @@ export function V9ShakeDraw({
     setMode("motion");
   };
 
+  const leave = () => {
+    holding.current = false;
+    energyRef.current = 0;
+    setEnergy(0);
+    setTilt(0);
+    setMode("idle");
+  };
+
   const holdStart = () => {
     holding.current = true;
-    boost.current = 1;
   };
   const holdEnd = () => {
     holding.current = false;
@@ -199,71 +260,111 @@ export function V9ShakeDraw({
   };
 
   const showTeam = result || team;
-  const shown = mode === "shown" && showTeam;
+
+  // Inline: the start button, or the stick card once drawn.
+  const inline =
+    mode === "shown" && showTeam ? (
+      <div className="v9d-shake">
+        <StickCard team={showTeam} />
+        <p className="v9d-shake-tip">你被分到 {V9_DRAW_TEAM_NAME[showTeam]}！</p>
+      </div>
+    ) : (
+      <div className="v9d-shake">
+        <Tube className="" tilt={0} />
+        <button type="button" className="v9d-btn is-draw" disabled={disabled} onClick={start}>
+          開始搖籤
+        </button>
+      </div>
+    );
+
+  if (mode === "idle" || mode === "shown") return inline;
+
+  // The full-screen reveal, like the 翻牌版 ending.
+  if (mode === "reveal" && showTeam) {
+    return (
+      <>
+        {inline}
+        <div
+          className={`v9d-cer v9d-shake-full is-reveal team-${showTeam}`}
+          onClick={() => setMode("shown")}
+          role="dialog"
+          aria-modal="true"
+          aria-label="抽籤結果"
+        >
+          <div className="v9d-cer-spot" aria-hidden="true" />
+          <div className="v9d-cer-ink" aria-hidden="true" />
+          <div className="v9d-shake-reveal">
+            <StickCard team={showTeam} />
+          </div>
+          <div className="v9d-cer-confetti" aria-hidden="true">
+            {Array.from({ length: 28 }, (_, i) => (
+              <i
+                key={i}
+                style={
+                  {
+                    "--i": i,
+                    "--x": `${(i * 37) % 100}%`,
+                    "--r": `${(i * 47) % 360}deg`,
+                  } as React.CSSProperties
+                }
+              />
+            ))}
+          </div>
+          <p className="v9d-cer-title">你被分到 {V9_DRAW_TEAM_NAME[showTeam]}！</p>
+          <p className="v9d-cer-skip">點一下關閉</p>
+        </div>
+      </>
+    );
+  }
+
+  // The full-screen shaking stage.
   const live = (mode === "motion" || mode === "hold") && energy > 0;
   return (
-    <div className="v9d-shake">
-      <div
-        className={`v9d-tube${mode === "flying" ? " is-flying" : ""}${mode === "miss" ? " is-miss" : ""}${
-          live ? " is-live" : ""
-        }`}
-        style={{ transform: `rotate(${shown ? 0 : tilt}deg)` }}
-        aria-hidden="true"
-      >
-        <div className="v9d-sticks">
-          {Array.from({ length: 7 }, (_, i) => (
-            <i
-              key={i}
-              style={{ "--i": i, "--h": `${46 + ((i * 13) % 24)}px` } as React.CSSProperties}
-            />
-          ))}
-        </div>
-        <div className="v9d-tube-body">
-          <span>籤</span>
-        </div>
-        <i className="v9d-stick-out" />
-      </div>
-      {mode === "miss" ? <div className="v9d-miss">MISS！</div> : null}
-      {shown && showTeam ? (
-        <div className={`v9d-stick-card is-${showTeam}`}>
-          <b className="v9d-brush">{showTeam === "dragon" ? "龍" : "虎"}</b>
-          <em className="v9d-seal">{V9_DRAW_TEAM_NAME[showTeam]}</em>
-          <p>你被分到 {V9_DRAW_TEAM_NAME[showTeam]}！</p>
-        </div>
-      ) : (
-        <>
-          {mode !== "idle" && hint ? (
-            <p className="v9d-hint" key={hint.key} aria-live="assertive">
-              {hint.text}
-            </p>
-          ) : null}
-          <div className="v9d-energy" aria-label={`搖籤力道 ${Math.round(energy)}%`}>
-            <i style={{ width: `${energy}%` }} />
+    <>
+      {inline}
+      <div className="v9d-cer v9d-shake-full" role="dialog" aria-modal="true" aria-label="搖籤中">
+        <div className="v9d-cer-spot" aria-hidden="true" />
+        {mode !== "flying" ? (
+          <button type="button" className="v9d-shake-close" onClick={leave} aria-label="離開搖籤">
+            ✕
+          </button>
+        ) : null}
+        <div className="v9d-shake-stage">
+          <div className="v9d-shake-top">
+            {mode === "miss" ? (
+              <div className="v9d-miss">MISS！</div>
+            ) : hint && mode !== "flying" ? (
+              <p className="v9d-hint" key={hint.key} aria-live="assertive">
+                {hint.text}
+              </p>
+            ) : null}
           </div>
-          {mode !== "idle" && mode !== "flying" ? (
-            <p className="v9d-small">第 {round} 次搖籤</p>
-          ) : null}
-          {mode === "idle" ? (
-            <button type="button" className="v9d-btn is-draw" disabled={disabled} onClick={start}>
-              開始搖籤
-            </button>
-          ) : mode === "motion" || (mode === "miss" && inputMode.current === "motion") ? (
+          <Tube
+            className={`${mode === "flying" ? " is-flying" : ""}${mode === "miss" ? " is-miss" : ""}${
+              live ? " is-live" : ""
+            }`}
+            tilt={tilt}
+          />
+          <div className="v9d-energy" aria-label={`搖籤力道 ${Math.round(energy)}%`}>
+            <i style={{ transform: `scaleX(${energy / 100})` }} />
+          </div>
+          {mode === "flying" ? (
+            <p className="v9d-shake-tip">籤掉出來了…</p>
+          ) : inputMode.current === "motion" ? (
             <>
               <p className="v9d-shake-tip">用力搖手機，要搖滿才會掉出籤！</p>
               <button type="button" className="v9d-mini" {...holdProps}>
                 搖不動？按住這裡搖籤
               </button>
             </>
-          ) : mode === "hold" || mode === "miss" ? (
-            <button type="button" className="v9d-btn is-draw" {...holdProps}>
+          ) : (
+            <button type="button" className="v9d-btn is-draw v9d-hold-btn" {...holdProps}>
               按住搖籤
             </button>
-          ) : (
-            <p className="v9d-shake-tip">籤掉出來了…</p>
           )}
           {note ? <p className="v9d-small">{note}</p> : null}
-        </>
-      )}
-    </div>
+        </div>
+      </div>
+    </>
   );
 }

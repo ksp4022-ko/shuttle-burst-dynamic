@@ -310,7 +310,23 @@ const V9_DRAW_CSS = `
 .v9d-tube.is-flying .v9d-stick-out { animation: v9d-fly .9s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes v9d-fly { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 1; transform: translateY(-120px) rotate(380deg); } }
 .v9d-energy { width: min(240px, 100%); height: 12px; border: 2px solid var(--d-ink); border-radius: 999px; background: var(--d-white); overflow: hidden; }
-.v9d-energy i { display: block; height: 100%; background: linear-gradient(90deg, var(--d-gold), var(--d-red-2)); transition: width .12s linear; }
+.v9d-energy i { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, var(--d-gold), var(--d-red-2)); transform-origin: 0 50%; will-change: transform; }
+/* A: the full-screen stage and reveal */
+.v9d-shake-full { touch-action: none; }
+.v9d-shake-stage { position: relative; z-index: 1; display: grid; justify-items: center; gap: 16px; width: min(320px, calc(100% - 32px)); }
+.v9d-shake-top { min-height: 58px; display: grid; place-items: center; }
+.v9d-shake-full .v9d-hint { color: var(--d-gold-soft); text-shadow: 0 3px 0 var(--d-ink); font-size: 26px; }
+.v9d-shake-full .v9d-miss { margin: 0; font-size: 52px; }
+.v9d-shake-full .v9d-shake-tip, .v9d-shake-full .v9d-small { color: rgba(255, 255, 255, .86); text-align: center; }
+.v9d-shake-full .v9d-tube { width: 130px; height: 250px; }
+.v9d-shake-full .v9d-energy { width: 100%; height: 16px; border-color: var(--d-gold); background: rgba(255, 255, 255, .12); }
+.v9d-shake-full .v9d-hold-btn { width: 100%; min-height: 64px; font-size: 20px; -webkit-touch-callout: none; }
+.v9d-shake-close {
+  position: absolute; z-index: 2; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 40px; height: 40px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .5); background: rgba(0, 0, 0, .25); color: #fff; font-size: 18px; font-weight: 900;
+}
+.v9d-shake-reveal { position: relative; z-index: 2; transform: scale(1.25); animation: v9d-pop .7s cubic-bezier(.2, 1.6, .4, 1) .2s both; }
+.v9d-shake-full.is-reveal .v9d-cer-title { bottom: 16%; }
 .v9d-tube.is-miss .v9d-stick-out { animation: v9d-peek 1.2s cubic-bezier(.3, .7, .3, 1) both; }
 @keyframes v9d-peek {
   0% { opacity: 1; transform: translateY(0); }
@@ -345,7 +361,7 @@ const V9_DRAW_CSS = `
   animation: v9d-stamp .45s cubic-bezier(.2, 1.4, .4, 1) .35s both;
 }
 @keyframes v9d-stamp { 0% { transform: scale(2.4) rotate(-20deg); opacity: 0; } 100% { transform: scale(1) rotate(-8deg); opacity: 1; } }
-.v9d-stick-card p { margin: 0; font-size: 18px; font-weight: 900; }
+.v9d-stick-card p { margin: 0; font-size: 18px; font-weight: 900; color: var(--d-ink); }
 
 /* score */
 .v9d-score {
@@ -421,7 +437,7 @@ const V9_DRAW_CSS = `
   .v9d-members li { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .v9d-tube, .v9d-tube.is-live .v9d-sticks i, .v9d-seal, .v9d-stick-card, .v9d-miss, .v9d-hint { animation: none; transition: none; }
+  .v9d-tube, .v9d-tube.is-live .v9d-sticks i, .v9d-seal, .v9d-stick-card, .v9d-miss, .v9d-hint, .v9d-shake-reveal { animation: none; transition: none; }
   .v9d-card { transition: none; }
   .v9d-card.is-shaking { animation: none; opacity: .7; }
 }
