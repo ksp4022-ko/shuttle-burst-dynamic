@@ -311,6 +311,25 @@ const V9_DRAW_CSS = `
 @keyframes v9d-fly { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 1; transform: translateY(-120px) rotate(380deg); } }
 .v9d-energy { width: min(240px, 100%); height: 12px; border: 2px solid var(--d-ink); border-radius: 999px; background: var(--d-white); overflow: hidden; }
 .v9d-energy i { display: block; height: 100%; background: linear-gradient(90deg, var(--d-gold), var(--d-red-2)); transition: width .12s linear; }
+.v9d-tube.is-miss .v9d-stick-out { animation: v9d-peek 1.2s cubic-bezier(.3, .7, .3, 1) both; }
+@keyframes v9d-peek {
+  0% { opacity: 1; transform: translateY(0); }
+  35% { opacity: 1; transform: translateY(-46px) rotate(-6deg); }
+  55% { transform: translateY(-40px) rotate(8deg); }
+  100% { opacity: 1; transform: translateY(0) rotate(0); }
+}
+.v9d-tube.is-miss { animation: v9d-thud .3s ease .55s 2; }
+@keyframes v9d-thud { 50% { transform: translateY(6px) scaleY(.96); } }
+.v9d-miss {
+  margin: -8px 0 0; font-size: 44px; font-weight: 900; letter-spacing: .08em; color: var(--d-red-2);
+  text-shadow: 0 3px 0 var(--d-ink); animation: v9d-miss-pop .5s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+@keyframes v9d-miss-pop { 0% { transform: scale(2.4) rotate(-12deg); opacity: 0; } 100% { transform: scale(1) rotate(-6deg); opacity: 1; } }
+.v9d-hint {
+  margin: 0; font-size: 22px; font-weight: 900; color: var(--d-navy); text-shadow: 2px 2px 0 var(--d-gold-soft);
+  animation: v9d-hint-pop .45s cubic-bezier(.2, 1.5, .4, 1) both;
+}
+@keyframes v9d-hint-pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 .v9d-shake-tip { margin: 0; font-size: 16px; font-weight: 900; color: var(--d-navy); }
 .v9d-stick-card {
   position: relative; display: grid; justify-items: center; gap: 4px; width: 200px; padding: 18px 12px 14px;
@@ -402,7 +421,7 @@ const V9_DRAW_CSS = `
   .v9d-members li { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .v9d-tube, .v9d-tube.is-live .v9d-sticks i, .v9d-seal, .v9d-stick-card { animation: none; transition: none; }
+  .v9d-tube, .v9d-tube.is-live .v9d-sticks i, .v9d-seal, .v9d-stick-card, .v9d-miss, .v9d-hint { animation: none; transition: none; }
   .v9d-card { transition: none; }
   .v9d-card.is-shaking { animation: none; opacity: .7; }
 }
