@@ -1,23 +1,29 @@
-// DRAW-V9 示範模式 (/v9test/draw/?demo=1): the draw page without login or
-// Worker, so the look and flow can be tried before V6-050 is deployed. The
-// "server" is this file, in the browser (sessionStorage): the same split as
-// the Worker (teams even, women even, men fill), others draw one by one as
-// the board polls, and once your team is full you are its captain. Nothing
-// is sent anywhere.
+// DRAW-V9 示範模式 (/v9test/draw/?demo=1, /v9test/score/?demo=1): the draw,
+// the admin side and the relay score without login or Worker, so the look
+// and flow can be tried before V6-050 is deployed. The "server" is this file,
+// in the browser (localStorage, so the scoreboard tab sees the same demo):
+// the same split as the Worker (teams even, women even, men fill), others
+// draw one by one as the board polls, and the admin view picks captains,
+// draws for others, locks orders and keeps score. Nothing is sent anywhere.
 import { v9StorageKey } from "@/lib/v9-route";
-import type { V9DrawData, V9DrawResult, V9DrawTeamKey } from "@/lib/v9-draw";
+import { v9RelayScore, type V9RelayTeam } from "@/lib/v9-relay";
+import type { V9DrawBoard, V9DrawData, V9DrawResult, V9DrawTeamKey } from "@/lib/v9-draw";
 
 type DemoPerson = { id: string; name: string; gender: "F" | "M" };
 type DemoSlot = { team: V9DrawTeamKey; gender: "F" | "M"; signupId: string | null; at: number };
+type DemoLineup = { order: string[]; extra: string | null } | null;
 type DemoState = {
   people: DemoPerson[];
   slots: DemoSlot[];
   captains: Record<V9DrawTeamKey, string | null>;
-  lineups: Record<V9DrawTeamKey, string[] | null>;
+  lineups: Record<V9DrawTeamKey, DemoLineup>;
+  locked: Record<V9DrawTeamKey, boolean>;
+  points: V9RelayTeam[];
+  target: number;
   clock: number;
 };
 
-const ME = "demo-me";
+export const V9_DEMO_ME = "demo-me";
 const OTHERS: [string, "F" | "M"][] = [
   ["阿牛", "M"],
   ["葉美玲", "F"],
@@ -56,7 +62,7 @@ function shuffle<T>(items: T[]) {
 
 function freshState(): DemoState {
   const people: DemoPerson[] = [
-    { id: ME, name: "你（示範）", gender: "M" },
+    { id: V9_DEMO_ME, name: "你（示範）", gender: "M" },
     ...OTHERS.map(([name, gender], i) => ({ id: `demo-${i}`, name, gender })),
   ];
   const total = people.length;
@@ -80,6 +86,9 @@ function freshState(): DemoState {
     slots,
     captains: { dragon: null, tiger: null },
     lineups: { dragon: null, tiger: null },
+    locked: { dragon: false, tiger: false },
+    points: [],
+    target: Math.max(sizes.dragon, sizes.tiger) * 10,
     clock: 0,
   };
   // A few have drawn before you arrive.
@@ -89,8 +98,11 @@ function freshState(): DemoState {
 
 function load(): DemoState {
   try {
-    const raw = window.sessionStorage.getItem(key());
-    if (raw) return JSON.parse(raw) as DemoState;
+    const raw = window.localStorage.getItem(key());
+    if (raw) {
+      const state = JSON.parse(raw) as DemoState;
+      if (Array.isArray(state.points) && state.locked) return state;
+    }
   } catch {
     // Storage blocked: a new demo each time.
   }
@@ -99,10 +111,14 @@ function load(): DemoState {
 
 function save(state: DemoState) {
   try {
-    window.sessionStorage.setItem(key(), JSON.stringify(state));
+    window.localStorage.setItem(key(), JSON.stringify(state));
   } catch {
     // Storage blocked: the demo simply restarts on reload.
   }
+}
+
+function fail(code: string, message: string): never {
+  throw Object.assign(new Error(message), { code });
 }
 
 function take(state: DemoState, person: DemoPerson) {
@@ -118,33 +134,55 @@ function take(state: DemoState, person: DemoPerson) {
 
 function drawOther(state: DemoState) {
   const drawn = new Set(state.slots.map((slot) => slot.signupId));
-  const waiting = state.people.filter((p) => p.id !== ME && !drawn.has(p.id));
+  const waiting = state.people.filter((p) => p.id !== V9_DEMO_ME && !drawn.has(p.id));
   const next = waiting[Math.floor(Math.random() * waiting.length)];
   if (next) take(state, next);
 }
 
-// Once a team is full: you captain your own team; the other team's first
-// member captains it and sends an order straight away.
+function teamIds(state: DemoState, team: V9DrawTeamKey) {
+  return state.slots
+    .filter((s) => s.team === team && s.signupId)
+    .sort((a, b) => a.at - b.at)
+    .map((s) => s.signupId as string);
+}
+
+function teamFull(state: DemoState, team: V9DrawTeamKey) {
+  return state.slots.filter((s) => s.team === team).every((s) => s.signupId);
+}
+
+// Once a team is full and the admin view has not picked a captain: you
+// captain your own team; the other team's first member captains it and
+// saves an order straight away (still to be locked by the admin).
 function settleCaptains(state: DemoState) {
   for (const team of TEAMS) {
-    const members = state.slots.filter((s) => s.team === team);
-    if (state.captains[team] || members.some((s) => !s.signupId)) continue;
-    const ids = members.sort((a, b) => a.at - b.at).map((s) => s.signupId as string);
-    if (ids.includes(ME)) {
-      state.captains[team] = ME;
-    } else {
-      state.captains[team] = ids[0] ?? null;
-      state.lineups[team] = ids;
+    if (state.captains[team] || !teamFull(state, team)) continue;
+    const ids = teamIds(state, team);
+    state.captains[team] = ids.includes(V9_DEMO_ME) ? V9_DEMO_ME : (ids[0] ?? null);
+  }
+  for (const team of TEAMS) {
+    const captain = state.captains[team];
+    if (captain && captain !== V9_DEMO_ME && !state.lineups[team] && teamFull(state, team)) {
+      const ids = teamIds(state, team);
+      state.lineups[team] = {
+        order: ids,
+        extra: ids.length < legCount(state) ? (ids[1] ?? null) : null,
+      };
     }
   }
 }
 
-function view(state: DemoState): V9DrawData {
+function legCount(state: DemoState) {
+  return Math.ceil(state.target / 10);
+}
+
+function board(state: DemoState, admin: boolean): V9DrawBoard {
   const names = new Map(state.people.map((p) => [p.id, p.name]));
+  const nameOf = (id: string | null) => (id ? names.get(id) || "" : "");
   const teams = Object.fromEntries(
     TEAMS.map((team) => {
       const slots = state.slots.filter((s) => s.team === team);
-      const lineup = state.lineups[team] || [];
+      const visible = state.locked[team] || admin;
+      const lineup = visible ? state.lineups[team]?.order || [] : [];
       return [
         team,
         {
@@ -159,39 +197,86 @@ function view(state: DemoState): V9DrawData {
               const leg = lineup.indexOf(id);
               return {
                 signupId: id,
-                name: names.get(id) || "",
+                name: nameOf(id),
                 captain: state.captains[team] === id,
                 leg: leg >= 0 ? leg + 1 : null,
+                ...(admin ? { gender: s.gender } : {}),
               };
             }),
           captainSignupId: state.captains[team],
-          lineupLocked: Boolean(state.lineups[team]),
+          lineupSaved: Boolean(state.lineups[team]),
+          lineupLocked: state.locked[team],
           lineup,
+          extraPartnerSignupId: visible ? state.lineups[team]?.extra || null : null,
         },
       ];
     }),
-  ) as V9DrawData["board"]["teams"];
-  const mine = state.slots.find((s) => s.signupId === ME);
-  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-  return {
-    event: { id: "demo", name: "團體賽（示範）", eventDate: today, siteId: "kangxuan" },
-    board: {
-      status: "open",
-      total: state.people.length,
-      drawn: state.slots.filter((s) => s.signupId).length,
-      teams,
+  ) as V9DrawBoard["teams"];
+  const orders = {
+    dragon: {
+      order: state.locked.dragon ? state.lineups.dragon?.order || [] : [],
+      extra: state.locked.dragon ? state.lineups.dragon?.extra || null : null,
     },
+    tiger: {
+      order: state.locked.tiger ? state.lineups.tiger?.order || [] : [],
+      extra: state.locked.tiger ? state.lineups.tiger?.extra || null : null,
+    },
+  };
+  return {
+    status: "open",
+    total: state.people.length,
+    drawn: state.slots.filter((s) => s.signupId).length,
+    teams,
+    score: v9RelayScore(
+      state.points,
+      state.target,
+      orders,
+      nameOf,
+      state.locked.dragon && state.locked.tiger,
+    ),
+  };
+}
+
+function today() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+const DEMO_EVENT = () => ({
+  id: "demo",
+  name: "團體賽（示範）",
+  eventDate: today(),
+  siteId: "kangxuan",
+});
+
+function view(state: DemoState): V9DrawData {
+  const mine = state.slots.find((s) => s.signupId === V9_DEMO_ME);
+  const captain = Boolean(mine && state.captains[mine.team] === V9_DEMO_ME);
+  const myLineup = mine && captain ? state.lineups[mine.team] : null;
+  return {
+    event: DEMO_EVENT(),
+    board: board(state, false),
     me: {
-      signupId: ME,
+      signupId: V9_DEMO_ME,
       name: "你（示範）",
       team: mine ? mine.team : null,
       canDraw: !mine,
-      captain: Boolean(mine && state.captains[mine.team] === ME),
+      captain,
+      ...(captain
+        ? {
+            myLineup: {
+              order: myLineup?.order || [],
+              extraPartnerSignupId: myLineup?.extra || null,
+              savedAt: myLineup ? "demo" : null,
+            },
+          }
+        : {}),
     },
   };
 }
 
 const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+// --- participant ---
 
 // Each poll: one more person draws, like a live board.
 export async function demoFetchDraw(): Promise<V9DrawData> {
@@ -204,33 +289,137 @@ export async function demoFetchDraw(): Promise<V9DrawData> {
 
 export async function demoPostDraw(): Promise<V9DrawResult> {
   const state = load();
-  const me = state.people.find((p) => p.id === ME) as DemoPerson;
+  const me = state.people.find((p) => p.id === V9_DEMO_ME) as DemoPerson;
   const result = take(state, me);
   settleCaptains(state);
   save(state);
   await pause(400);
-  if (!result) throw Object.assign(new Error("已沒有可抽的名額。"), { code: "DRAW_NO_SLOT" });
+  if (!result) fail("DRAW_NO_SLOT", "已沒有可抽的名額。");
   return { ...view(state), team: result.team, already: result.already };
 }
 
-export async function demoPostLineup(order: string[]): Promise<V9DrawData> {
+export async function demoPostLineup(order: string[], extra: string | null): Promise<V9DrawData> {
   const state = load();
-  const mine = state.slots.find((s) => s.signupId === ME);
-  if (!mine || state.captains[mine.team] !== ME) {
-    throw Object.assign(new Error("只有隊長可以排棒次。"), { code: "DRAW_NOT_CAPTAIN" });
-  }
-  if (state.lineups[mine.team]) {
-    throw Object.assign(new Error("棒次已送出，不能修改。"), { code: "DRAW_LINEUP_LOCKED" });
-  }
-  state.lineups[mine.team] = order;
+  const mine = state.slots.find((s) => s.signupId === V9_DEMO_ME);
+  if (!mine || state.captains[mine.team] !== V9_DEMO_ME)
+    fail("DRAW_NOT_CAPTAIN", "只有隊長可以排棒次。");
+  if (state.locked[mine.team]) fail("DRAW_LINEUP_LOCKED", "棒次已由管理員鎖定，不能修改。");
+  state.lineups[mine.team] = { order, extra: order.length < legCount(state) ? extra : null };
   save(state);
   await pause(300);
   return view(state);
 }
 
+// --- public scoreboard ---
+
+export async function demoScoreboard() {
+  const state = load();
+  return { event: DEMO_EVENT(), board: board(state, false) };
+}
+
+// --- admin view ---
+
+export type V9DemoAdmin = {
+  board: V9DrawBoard;
+  undrawn: { signupId: string; name: string }[];
+};
+
+function adminView(state: DemoState): V9DemoAdmin {
+  const drawn = new Set(state.slots.map((s) => s.signupId));
+  return {
+    board: board(state, true),
+    undrawn: state.people
+      .filter((p) => !drawn.has(p.id))
+      .map((p) => ({ signupId: p.id, name: p.name })),
+  };
+}
+
+function adminWrite(change: (state: DemoState) => void): V9DemoAdmin {
+  const state = load();
+  change(state);
+  save(state);
+  return adminView(state);
+}
+
+export function demoAdmin(): V9DemoAdmin {
+  return adminWrite(() => undefined);
+}
+
+export function demoAdminDrawFor(signupId: string) {
+  return adminWrite((state) => {
+    const person = state.people.find((p) => p.id === signupId);
+    if (person) take(state, person);
+    settleCaptains(state);
+  });
+}
+
+export function demoAdminDrawAllOthers() {
+  return adminWrite((state) => {
+    for (const person of state.people) if (person.id !== V9_DEMO_ME) take(state, person);
+    settleCaptains(state);
+  });
+}
+
+export function demoAdminCaptain(team: V9DrawTeamKey, signupId: string | null) {
+  return adminWrite((state) => {
+    if (state.locked[team]) fail("DRAW_LINEUP_LOCKED", "這隊棒次已鎖定，要換隊長請先解鎖。");
+    state.captains[team] = signupId;
+    if (signupId && signupId !== V9_DEMO_ME && teamFull(state, team)) {
+      const ids = teamIds(state, team);
+      state.lineups[team] = {
+        order: ids,
+        extra: ids.length < legCount(state) ? (ids[1] ?? null) : null,
+      };
+    } else if (signupId === V9_DEMO_ME) {
+      state.lineups[team] = null;
+    }
+  });
+}
+
+export function demoAdminLock(team: V9DrawTeamKey, locked: boolean) {
+  return adminWrite((state) => {
+    if (locked && !state.lineups[team]) fail("DRAW_LINEUP_NOT_SAVED", "隊長還沒儲存棒次。");
+    if (!locked && state.points.length)
+      fail("DRAW_SCORE_STARTED", "已開始記分，不能解鎖；要改請先清除比分。");
+    state.locked[team] = locked;
+  });
+}
+
+export function demoAdminTarget(target: number) {
+  return adminWrite((state) => {
+    if (state.points.length) fail("DRAW_SCORE_STARTED", "已開始記分，不能改目標分數。");
+    state.target = target;
+  });
+}
+
+export function demoAdminScore(team: V9RelayTeam) {
+  return adminWrite((state) => {
+    if (!state.locked.dragon || !state.locked.tiger)
+      fail("DRAW_LINEUP_NOT_LOCKED", "兩隊棒次都鎖定後才能開始記分。");
+    const totals = { dragon: 0, tiger: 0 };
+    for (const p of state.points) totals[p] += 1;
+    if (totals.dragon >= state.target || totals.tiger >= state.target)
+      fail("DRAW_GAME_OVER", "比賽已結束。");
+    state.points.push(team);
+  });
+}
+
+export function demoAdminUndo() {
+  return adminWrite((state) => {
+    if (!state.points.length) fail("DRAW_SCORE_EMPTY", "沒有可以復原的分數。");
+    state.points.pop();
+  });
+}
+
+export function demoAdminClear() {
+  return adminWrite((state) => {
+    state.points = [];
+  });
+}
+
 export function demoReset() {
   try {
-    window.sessionStorage.removeItem(key());
+    window.localStorage.removeItem(key());
   } catch {
     // Nothing stored.
   }

@@ -3,6 +3,8 @@
 // only ever passed in from React state; it is never stored or logged here.
 // P3 adds the ① 當次聚會 writes (adminWrite / adminWriteApi).
 
+import type { V9RelayScore } from "@/lib/v9-relay";
+
 export const V6_API_BASE =
   "https://badminton-signup-v6-alpha.badminton-signup-v6-worker.workers.dev/api/v6-alpha";
 
@@ -1288,6 +1290,18 @@ export const adminWriteApi = {
     adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/captains`, pw, captains),
   drawFor: (pw: string, eventId: string, signupId: string) =>
     adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/draw-for`, pw, { signupId }),
+  drawLineupLock: (pw: string, eventId: string, team: AdminDrawTeamKey, locked: boolean) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/lineup-lock`, pw, { team, locked }),
+  drawTarget: (pw: string, eventId: string, target: number) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/target`, pw, { target }),
+  drawScore: (pw: string, eventId: string, team: AdminDrawTeamKey) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/score`, pw, { team }),
+  drawScoreUndo: (pw: string, eventId: string) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/score-undo`, pw),
+  drawScoreClear: (pw: string, eventId: string) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/score-clear`, pw, {
+      confirm: "CLEAR",
+    }),
   drawReset: (pw: string, eventId: string) =>
     adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/reset`, pw, { confirm: "RESET" }),
 };
@@ -1307,8 +1321,10 @@ export type AdminDrawTeam = {
     leg: number | null;
   }[];
   captainSignupId: string | null;
+  lineupSaved: boolean;
   lineupLocked: boolean;
   lineup: string[];
+  extraPartnerSignupId: string | null;
 };
 export type AdminDraw = {
   event: { id: string; name: string; eventDate: string };
@@ -1330,6 +1346,7 @@ export type AdminDraw = {
     total: number;
     drawn: number;
     teams: Record<AdminDrawTeamKey, AdminDrawTeam>;
+    score: V9RelayScore;
   };
 };
 

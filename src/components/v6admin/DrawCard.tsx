@@ -10,11 +10,17 @@ import {
   type AdminDraw,
   type AdminDrawTeamKey,
 } from "@/lib/v6admin-api";
+import type { V9RelayScore as AdminDrawScore } from "@/lib/v9-relay";
 import { runWrite, useToast, type WriteLock } from "@/lib/v6admin-write";
 import { Toast } from "./AdminParts";
 
 const TEAM_NAME: Record<AdminDrawTeamKey, string> = { dragon: "龍隊", tiger: "虎隊" };
 const TEAMS: AdminDrawTeamKey[] = ["dragon", "tiger"];
+
+function scoreLink(eventId: string) {
+  if (typeof window === "undefined") return "";
+  return `${window.location.origin}${import.meta.env.BASE_URL}v9test/score/?event=${encodeURIComponent(eventId)}`;
+}
 
 function drawLink(eventId: string) {
   if (typeof window === "undefined") return "";
@@ -242,7 +248,45 @@ export function DrawCard({
                     ))}
                   </select>
                 </label>
-                <p className="ctl-sub">{team.lineupLocked ? "棒次已鎖定" : "棒次尚未送出"}</p>
+                {team.lineupSaved && !team.lineupLocked ? (
+                  <div className="ctl-draw-draft">
+                    <span>隊長已儲存（未公開）</span>
+                    <ol>
+                      {team.lineup.map((id) => (
+                        <li key={id}>{team.members.find((m) => m.signupId === id)?.name || "?"}</li>
+                      ))}
+                    </ol>
+                    {team.extraPartnerSignupId ? (
+                      <span>
+                        最後一棒：1 號＋
+                        {team.members.find((m) => m.signupId === team.extraPartnerSignupId)?.name}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+                <p className="ctl-sub">
+                  {team.lineupLocked
+                    ? "棒次已鎖定（已公開）"
+                    : team.lineupSaved
+                      ? "等你確認後鎖定"
+                      : "隊長還沒儲存棒次"}
+                </p>
+                <button
+                  type="button"
+                  className={`ctl-act${team.lineupLocked ? "" : " is-pay"}`}
+                  disabled={writing || (!team.lineupLocked && !team.lineupSaved)}
+                  onClick={() =>
+                    run(
+                      () =>
+                        adminWriteApi.drawLineupLock(password, eventId, key, !team.lineupLocked),
+                      team.lineupLocked
+                        ? `${TEAM_NAME[key]}棒次已解鎖`
+                        : `${TEAM_NAME[key]}棒次已鎖定`,
+                    )
+                  }
+                >
+                  {team.lineupLocked ? "解鎖棒次" : "鎖定棒次"}
+                </button>
               </div>
             );
           })}
@@ -301,6 +345,18 @@ export function DrawCard({
             </ul>
           </div>
         ) : null}
+        <ScoreConsole
+          score={board.score}
+          writing={writing}
+          onTarget={(target) =>
+            run(() => adminWriteApi.drawTarget(password, eventId, target), `目標分數 ${target}`)
+          }
+          onScore={(team) =>
+            run(() => adminWriteApi.drawScore(password, eventId, team), `${TEAM_NAME[team]} +1`)
+          }
+          onUndo={() => run(() => adminWriteApi.drawScoreUndo(password, eventId), "已復原上一分")}
+          onClear={() => run(() => adminWriteApi.drawScoreClear(password, eventId), "比分已清除")}
+        />
       </div>
     );
   }
@@ -334,6 +390,22 @@ export function DrawCard({
                   複製
                 </button>
               </div>
+              <div className="ctl-draw-link">
+                <span>公開比分看板（不用登入）</span>
+                <code>{scoreLink(eventId)}</code>
+                <button
+                  type="button"
+                  className="ctl-act"
+                  onClick={() => {
+                    navigator.clipboard
+                      ?.writeText(scoreLink(eventId))
+                      .then(() => showToast("已複製連結"))
+                      .catch(() => showToast("複製失敗，請長按連結複製", "error"));
+                  }}
+                >
+                  複製
+                </button>
+              </div>
               <button
                 type="button"
                 className={`ctl-btn-ghost is-danger${resetArmed ? " is-armed" : ""}`}
@@ -346,7 +418,9 @@ export function DrawCard({
                   void run(() => adminWriteApi.drawReset(password, eventId), "抽籤已重置");
                 }}
               >
-                {resetArmed ? "再按一次確認重置（清空抽籤、隊長、棒次；保留性別）" : "重置抽籤"}
+                {resetArmed
+                  ? "再按一次確認重置（清空抽籤、隊長、棒次、比分；保留性別）"
+                  : "重置抽籤"}
               </button>
             </div>
           ) : null}
@@ -354,5 +428,110 @@ export function DrawCard({
       ) : null}
       <Toast toast={toast} />
     </section>
+  );
+}
+
+// Relay score (Worker V6-050): +1 per point, undo, clear (two taps); the
+// target can change until the first point. The Worker works out legs and
+// pairs; this only shows them.
+function ScoreConsole({
+  score,
+  writing,
+  onTarget,
+  onScore,
+  onUndo,
+  onClear,
+}: {
+  score: AdminDrawScore;
+  writing: boolean;
+  onTarget: (target: number) => void;
+  onScore: (team: AdminDrawTeamKey) => void;
+  onUndo: () => void;
+  onClear: () => void;
+}) {
+  const [clearArmed, setClearArmed] = useState(false);
+  if (!score.ready) {
+    return (
+      <div className="ctl-score">
+        <h3>記分</h3>
+        <p className="ctl-sub">兩隊棒次都鎖定後才能開始記分。</p>
+      </div>
+    );
+  }
+  const leg = score.legs[score.currentLeg - 1];
+  const pair = (team: AdminDrawTeamKey) =>
+    leg?.pairs[team].map((p) => p.name || "未指定").join("＋") || "—";
+  return (
+    <div className="ctl-score">
+      <h3>記分</h3>
+      <div className="ctl-score-total">
+        {TEAMS.map((team) => (
+          <div key={team} className={`is-${team}${score.winner === team ? " is-win" : ""}`}>
+            <span>{TEAM_NAME[team]}</span>
+            <strong>{score.totals[team]}</strong>
+          </div>
+        ))}
+      </div>
+      <p className="ctl-sub">
+        {score.winner
+          ? `${TEAM_NAME[score.winner]}先到 ${score.target} 分，比賽結束（可復原修正）`
+          : `第 ${score.currentLeg} 棒／共 ${score.legCount} 棒・場上：龍 ${pair("dragon")}｜虎 ${pair("tiger")}`}
+      </p>
+      {!score.started ? (
+        <label className="ctl-draw-cap">
+          目標分數
+          <select
+            className="ctl-select"
+            value={score.target}
+            disabled={writing}
+            onChange={(e) => onTarget(Number(e.target.value))}
+          >
+            {[40, 50, 60, 70, 80, 90, 100].map((n) => (
+              <option key={n} value={n}>
+                {n} 分
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <div className="ctl-score-plus">
+        {TEAMS.map((team) => (
+          <button
+            key={team}
+            type="button"
+            className={`is-${team}`}
+            disabled={writing || Boolean(score.winner)}
+            onClick={() => onScore(team)}
+          >
+            {TEAM_NAME[team]} ＋1
+          </button>
+        ))}
+      </div>
+      <div className="ctl-actions">
+        <button
+          type="button"
+          className="ctl-act"
+          disabled={writing || !score.started}
+          onClick={onUndo}
+        >
+          復原上一分
+        </button>
+        <button
+          type="button"
+          className={`ctl-act is-danger${clearArmed ? " is-armed" : ""}`}
+          disabled={writing || !score.started}
+          onClick={() => {
+            if (!clearArmed) {
+              setClearArmed(true);
+              return;
+            }
+            setClearArmed(false);
+            onClear();
+          }}
+        >
+          {clearArmed ? "再按一次清除比分" : "清除比分"}
+        </button>
+      </div>
+    </div>
   );
 }

@@ -1,9 +1,10 @@
 // DRAW-V9: 分組抽籤 page (/v9test/draw/?event=<id>). LINE login, then only
 // the meetup's locked roster may enter. The Worker (V6-050) draws; this page
-// shows the flip, the 龍隊 / 虎隊 board (polled every 3s) and, for a
-// captain, the batting order (drag or ▲▼, sent once and locked).
+// plays the 龍虎對決翻牌 rite (V9DrawCeremony), shows the 龍隊 / 虎隊 board
+// (polled every 3s), the captain's batting order (saved as often as needed,
+// locked by the admin) and the relay score. 示範模式 (?demo=1, /v9test only)
+// runs on browser demo data and adds the 搖籤版 rite and the 管理員視角.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { useV8LineAuth } from "@/hooks/use-v8-line-auth";
 import {
   V9_DRAW_TEAM_NAME,
@@ -11,20 +12,20 @@ import {
   postV9Draw,
   postV9DrawLineup,
   type V9DrawData,
-  type V9DrawMember,
-  type V9DrawTeam,
   type V9DrawTeamKey,
 } from "@/lib/v9-draw";
 import { isV9TestRoute } from "@/lib/v9-route";
 import { demoFetchDraw, demoPostDraw, demoPostLineup, demoReset } from "@/lib/v9-draw-demo";
 import { V9PreviewBadge } from "../V9PreviewBadge";
 import { V9DrawStyles } from "./V9DrawStyles";
+import { V9DrawCeremony } from "./V9DrawCeremony";
+import { V9ShakeDraw } from "./V9ShakeDraw";
+import { V9DrawTeams, V9ScoreView } from "./V9DrawBoard";
+import { V9DrawLineup } from "./V9DrawLineup";
+import { V9DrawDemoAdmin } from "./V9DrawDemoAdmin";
 
 const POLL_MS = 3000;
-// The card shakes at least this long, so a fast reply still reads as a draw.
-const SHAKE_MS = 700;
 const ART = `${import.meta.env.BASE_URL}v9/mascot/`;
-const TEAMS: V9DrawTeamKey[] = ["dragon", "tiger"];
 
 type LoadError = { code: string; message: string } | null;
 
@@ -39,7 +40,7 @@ function readDemo() {
   return new URLSearchParams(window.location.search).get("demo") === "1";
 }
 
-// Draw / lineup replies carry no event: keep the one the board loaded.
+// Keep the event if a reply ever comes without one.
 function withEvent(next: V9DrawData, prev: V9DrawData | null): V9DrawData {
   const event = next.event ?? prev?.event;
   return event ? { ...next, event } : next;
@@ -69,9 +70,12 @@ export function V9DrawPage() {
   const [data, setData] = useState<V9DrawData | null>(null);
   const [loadError, setLoadError] = useState<LoadError>(null);
   const [notice, setNotice] = useState("");
-  // The flip: "idle" (face down), "shaking" (waiting on the Worker), "shown".
-  const [flip, setFlip] = useState<"idle" | "shaking" | "shown">("idle");
-  const [justDrawn, setJustDrawn] = useState<V9DrawTeamKey | null>(null);
+  // The rite overlay: open while drawing; team null until the Worker answers.
+  const [ceremony, setCeremony] = useState<{ team: V9DrawTeamKey | null } | null>(null);
+  // 示範模式 only.
+  const [rite, setRite] = useState<"flip" | "shake">("flip");
+  const [adminView, setAdminView] = useState(false);
+  const [demoRound, setDemoRound] = useState(0);
   const seq = useRef(0);
 
   const load = useCallback(
@@ -81,7 +85,7 @@ export function V9DrawPage() {
       try {
         const next = demo ? await demoFetchDraw() : await fetchV9Draw(token || "", eventId, signal);
         if (mine !== seq.current) return;
-        setData(next);
+        setData((prev) => withEvent(next, prev));
         setLoadError(null);
       } catch (reason) {
         if (signal?.aborted || mine !== seq.current) return;
@@ -117,36 +121,41 @@ export function V9DrawPage() {
     };
   }, [token, eventId, demo, load]);
 
-  const draw = async () => {
-    if (!eventId || (!demo && !token) || flip !== "idle") return;
+  // The draw call itself; returns the team (null on failure, with a notice).
+  const requestDraw = async (): Promise<V9DrawTeamKey | null> => {
+    if (!eventId || (!demo && !token)) return null;
     setNotice("");
-    setFlip("shaking");
-    const started = Date.now();
     try {
       const result = demo ? await demoPostDraw() : await postV9Draw(token || "", eventId);
-      const wait = Math.max(0, SHAKE_MS - (Date.now() - started));
-      window.setTimeout(() => {
-        seq.current++;
-        setData((prev) => withEvent(result, prev));
-        setJustDrawn(result.team);
-        setFlip("shown");
-      }, wait);
+      seq.current++;
+      setData((prev) => withEvent(result, prev));
+      return result.team;
     } catch (reason) {
-      setFlip("idle");
       setNotice(errorOf(reason).message);
       void load();
+      return null;
     }
   };
 
-  let body: React.ReactNode;
+  // 翻牌版: the overlay opens on the tap; the reveal waits for the answer.
+  const drawWithFlip = async () => {
+    if (ceremony) return;
+    setCeremony({ team: null });
+    const team = await requestDraw();
+    if (team) setCeremony({ team });
+    else setCeremony(null);
+  };
+
+  const testRoute = isV9TestRoute();
+  let content: React.ReactNode;
   if (eventId === null) {
-    body = <DrawMessage title="讀取抽籤中…" />;
+    content = <DrawMessage title="讀取抽籤中…" />;
   } else if (!eventId) {
-    body = <DrawMessage title="找不到抽籤" text="網址少了聚會代碼，請用管理員給的連結開啟。" />;
+    content = <DrawMessage title="找不到抽籤" text="網址少了聚會代碼，請用管理員給的連結開啟。" />;
   } else if (!demo && auth.loading && !token) {
-    body = <DrawMessage title="確認登入中…" />;
+    content = <DrawMessage title="確認登入中…" />;
   } else if (!demo && !token) {
-    body = (
+    content = (
       <DrawMessage title="分組抽籤" text="請先用 LINE 登入，確認你在本場參賽名單內。">
         <button type="button" className="v9d-btn is-line" onClick={auth.startLogin}>
           LINE 登入
@@ -160,7 +169,7 @@ export function V9DrawPage() {
         : loadError.code === "DRAW_NOT_FOUND"
           ? "本場還沒有準備抽籤。"
           : loadError.message;
-    body = (
+    content = (
       <DrawMessage
         title={loadError.code === "DRAW_NOT_PARTICIPANT" ? "不在參賽名單" : "無法進入抽籤"}
         text={text}
@@ -171,12 +180,15 @@ export function V9DrawPage() {
       </DrawMessage>
     );
   } else if (!data) {
-    body = <DrawMessage title="讀取抽籤中…" />;
+    content = <DrawMessage title="讀取抽籤中…" />;
   } else {
     const myTeam = data.me.team;
-    const shownTeam = flip === "shown" ? justDrawn || myTeam : myTeam;
     const captainTeam = data.me.captain && myTeam ? data.board.teams[myTeam] : null;
-    body = (
+    const score = data.board.score;
+    const scoreUrl = demo
+      ? `${import.meta.env.BASE_URL}${testRoute ? "v9test" : "v9"}/score/?demo=1`
+      : `${import.meta.env.BASE_URL}${testRoute ? "v9test" : "v9"}/score/?event=${encodeURIComponent(eventId)}`;
+    content = (
       <>
         <header className="v9d-head">
           <img
@@ -194,55 +206,109 @@ export function V9DrawPage() {
           {demo ? (
             <div className="v9d-demo">
               <span>示範模式：不用登入，資料只在這支手機，不會寫入系統。</span>
-              <button
-                type="button"
-                onClick={() => {
-                  demoReset();
-                  seq.current++;
-                  setData(null);
-                  setNotice("");
-                  setFlip("idle");
-                  setJustDrawn(null);
-                  void load();
-                }}
-              >
-                重來
-              </button>
+              <div className="v9d-demo-row">
+                <div className="v9d-seg" role="group" aria-label="抽籤效果">
+                  <button
+                    type="button"
+                    aria-pressed={rite === "flip"}
+                    onClick={() => setRite("flip")}
+                  >
+                    翻牌版
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={rite === "shake"}
+                    onClick={() => setRite("shake")}
+                  >
+                    搖籤版
+                  </button>
+                </div>
+                <div className="v9d-seg" role="group" aria-label="視角">
+                  <button
+                    type="button"
+                    aria-pressed={!adminView}
+                    onClick={() => setAdminView(false)}
+                  >
+                    參賽者
+                  </button>
+                  <button type="button" aria-pressed={adminView} onClick={() => setAdminView(true)}>
+                    管理員
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="v9d-mini"
+                  onClick={() => {
+                    demoReset();
+                    seq.current++;
+                    setData(null);
+                    setNotice("");
+                    setCeremony(null);
+                    setDemoRound((n) => n + 1);
+                    void load();
+                  }}
+                >
+                  重來
+                </button>
+              </div>
             </div>
           ) : null}
         </header>
 
-        <section className="v9d-draw" aria-live="polite">
-          {data.board.status !== "open" ? (
-            <div className="v9d-wait">抽籤尚未開放，請等管理員開放。</div>
-          ) : (
-            <DrawCard
-              team={shownTeam}
-              flip={myTeam && flip === "idle" ? "done" : flip}
-              onDraw={draw}
-              disabled={!data.me.canDraw}
-            />
-          )}
-          {notice ? <div className="v9d-notice">{notice}</div> : null}
-        </section>
+        {demo && adminView ? (
+          <V9DrawDemoAdmin key={`admin-${demoRound}`} onChanged={() => void load()} />
+        ) : (
+          <>
+            <section className="v9d-draw" aria-live="polite">
+              {data.board.status !== "open" ? (
+                <div className="v9d-wait">抽籤尚未開放，請等管理員開放。</div>
+              ) : demo && rite === "shake" ? (
+                <V9ShakeDraw
+                  key={`shake-${demoRound}-${myTeam ?? "none"}`}
+                  team={myTeam}
+                  disabled={!data.me.canDraw}
+                  onDraw={requestDraw}
+                />
+              ) : (
+                <DrawCard
+                  team={myTeam}
+                  onDraw={drawWithFlip}
+                  disabled={!data.me.canDraw || Boolean(ceremony)}
+                />
+              )}
+              {notice ? <div className="v9d-notice">{notice}</div> : null}
+            </section>
 
-        <Board data={data} />
+            {captainTeam && myTeam ? (
+              <V9DrawLineup
+                key={`${myTeam}-${captainTeam.members.length}-${captainTeam.lineupLocked}-${demoRound}`}
+                team={myTeam}
+                board={captainTeam}
+                myLineup={data.me.myLineup}
+                legCount={score.legCount}
+                onSave={async (order, extra) => {
+                  if (!demo && !token) return;
+                  const next = demo
+                    ? await demoPostLineup(order, extra)
+                    : await postV9DrawLineup(token || "", eventId, order, extra);
+                  seq.current++;
+                  setData((prev) => withEvent(next, prev));
+                }}
+              />
+            ) : null}
+          </>
+        )}
 
-        {captainTeam && myTeam ? (
-          <LineupEditor
-            key={`${myTeam}-${captainTeam.members.length}-${captainTeam.lineupLocked}`}
-            team={myTeam}
-            board={captainTeam}
-            onSend={async (order) => {
-              if (!demo && !token) return;
-              const next = demo
-                ? await demoPostLineup(order)
-                : await postV9DrawLineup(token || "", eventId, order);
-              seq.current++;
-              setData((prev) => withEvent(next, prev));
-            }}
-          />
+        {score.ready && !(demo && adminView) ? (
+          <>
+            <V9ScoreView score={score} compact />
+            <a className="v9d-btn is-ghost v9d-score-link" href={scoreUrl}>
+              打開完整比分看板
+            </a>
+          </>
         ) : null}
+
+        <V9DrawTeams board={data.board} meId={data.me.signupId} />
       </>
     );
   }
@@ -251,7 +317,8 @@ export function V9DrawPage() {
     <div className="v9d-page">
       <V9DrawStyles />
       <V9PreviewBadge />
-      <main className="v9d-main">{body}</main>
+      <main className="v9d-main">{content}</main>
+      {ceremony ? <V9DrawCeremony team={ceremony.team} onClose={() => setCeremony(null)} /> : null}
     </div>
   );
 }
@@ -279,242 +346,46 @@ function DrawMessage({
   );
 }
 
-// Face down → shakes while the Worker draws → flips to the team.
+// Before the draw: two face-down cards and the button (the rite plays in
+// the overlay); after it: the team card.
 function DrawCard({
   team,
-  flip,
   onDraw,
   disabled,
 }: {
   team: V9DrawTeamKey | null;
-  flip: "idle" | "shaking" | "shown" | "done";
   onDraw: () => void;
   disabled: boolean;
 }) {
-  const reduce = useReducedMotion();
-  const faceUp = Boolean(team) && (flip === "shown" || flip === "done");
-  return (
-    <div className="v9d-card-wrap">
-      <div
-        className={`v9d-card${faceUp ? " is-up" : ""}${flip === "shaking" ? " is-shaking" : ""}${
-          flip === "done" || reduce ? " is-instant" : ""
-        }`}
-      >
-        <div className="v9d-face v9d-front">
-          <img src={`${ART}shuttle.webp`} alt="" />
-          <span>籤</span>
-        </div>
-        <div className={`v9d-face v9d-back${team ? ` is-${team}` : ""}`}>
-          {team ? (
-            <>
-              <img src={`${ART}rally-${team}.webp`} alt="" />
-              <strong>{V9_DRAW_TEAM_NAME[team]}</strong>
-            </>
-          ) : null}
-        </div>
-      </div>
-      {faceUp && team ? (
-        <p className={`v9d-result is-${team}`}>你被分到 {V9_DRAW_TEAM_NAME[team]}！</p>
-      ) : (
-        <button
-          type="button"
-          className="v9d-btn is-draw"
-          onClick={onDraw}
-          disabled={disabled || flip === "shaking"}
-        >
-          {flip === "shaking" ? "抽籤中…" : "抽籤"}
-        </button>
-      )}
-      {faceUp ? <p className="v9d-small">每人只能抽一次，結果已公開在下方看板。</p> : null}
-    </div>
-  );
-}
-
-function sortedMembers(team: V9DrawTeam) {
-  if (!team.lineupLocked) return team.members;
-  return [...team.members].sort((a, b) => (a.leg ?? 99) - (b.leg ?? 99));
-}
-
-function Board({ data }: { data: V9DrawData }) {
-  const { board } = data;
-  return (
-    <section className="v9d-board" aria-label="分組看板">
-      <div className="v9d-progress">
-        <span>抽籤進度</span>
-        <strong>
-          {board.drawn}/{board.total}
-        </strong>
-        <span className="v9d-bar">
-          <i style={{ width: `${board.total ? (board.drawn / board.total) * 100 : 0}%` }} />
-        </span>
-      </div>
-      <div className="v9d-cols">
-        {TEAMS.map((key) => {
-          const team = board.teams[key];
-          return (
-            <div key={key} className={`v9d-team is-${key}`}>
-              <div className="v9d-team-head">
-                <img src={`${ART}rally-${key}.webp`} alt="" />
-                <div>
-                  <h2>{V9_DRAW_TEAM_NAME[key]}</h2>
-                  <p>
-                    {team.members.length}/{team.size} 人・女生 {team.femaleDrawn}/{team.femaleSlots}
-                  </p>
-                </div>
-              </div>
-              <ol className="v9d-members">
-                {sortedMembers(team).map((member) => (
-                  <li
-                    key={member.signupId}
-                    className={member.signupId === data.me.signupId ? "is-me" : ""}
-                  >
-                    {team.lineupLocked && member.leg ? (
-                      <b className="v9d-leg">{member.leg}</b>
-                    ) : null}
-                    <span className="v9d-name">{member.name}</span>
-                    {member.captain ? <em className="v9d-cap">隊長</em> : null}
-                  </li>
-                ))}
-                {Array.from({ length: Math.max(0, team.size - team.members.length) }, (_, i) => (
-                  <li key={`empty-${i}`} className="is-empty">
-                    <span className="v9d-name">待抽</span>
-                  </li>
-                ))}
-              </ol>
-              {team.lineupLocked ? <p className="v9d-locked">棒次已鎖定</p> : null}
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function LineupEditor({
-  team,
-  board,
-  onSend,
-}: {
-  team: V9DrawTeamKey;
-  board: V9DrawTeam;
-  onSend: (order: string[]) => Promise<void>;
-}) {
-  const [order, setOrder] = useState<V9DrawMember[]>(board.members);
-  const [confirming, setConfirming] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
-  const complete = board.members.length >= board.size;
-
-  if (board.lineupLocked) return null;
-  if (!complete) {
+  if (team) {
     return (
-      <section className={`v9d-lineup is-${team}`}>
-        <h2>排棒次（隊長）</h2>
-        <p className="v9d-small">
-          隊員還沒全部抽完（{board.members.length}/{board.size}），抽完就能排棒次。
-        </p>
-      </section>
+      <div className="v9d-card-wrap">
+        <div className="v9d-card is-up is-instant">
+          <div className="v9d-face v9d-front" />
+          <div className={`v9d-face v9d-back is-${team}`}>
+            <img src={`${ART}rally-${team}.webp`} alt="" />
+            <strong>{V9_DRAW_TEAM_NAME[team]}</strong>
+          </div>
+        </div>
+        <p className={`v9d-result is-${team}`}>你被分到 {V9_DRAW_TEAM_NAME[team]}！</p>
+        <p className="v9d-small">每人只能抽一次，結果已公開在下方看板。</p>
+      </div>
     );
   }
-  const move = (index: number, delta: number) => {
-    const next = [...order];
-    const target = index + delta;
-    if (target < 0 || target >= next.length) return;
-    const [item] = next.splice(index, 1);
-    if (item) next.splice(target, 0, item);
-    setOrder(next);
-    setConfirming(false);
-  };
-  const send = async () => {
-    if (!confirming) {
-      setConfirming(true);
-      return;
-    }
-    setSending(true);
-    setError("");
-    try {
-      await onSend(order.map((member) => member.signupId));
-    } catch (reason) {
-      setError(errorOf(reason).message);
-      setSending(false);
-      setConfirming(false);
-    }
-  };
   return (
-    <section className={`v9d-lineup is-${team}`}>
-      <h2>排棒次（隊長）</h2>
-      <p className="v9d-small">按住右邊的把手拖拉，或用 ▲▼ 調整。送出後鎖定，不能修改。</p>
-      <Reorder.Group
-        axis="y"
-        values={order}
-        onReorder={(next: V9DrawMember[]) => {
-          setOrder(next);
-          setConfirming(false);
-        }}
-        className="v9d-order"
-      >
-        {order.map((member, index) => (
-          <LineupRow
-            key={member.signupId}
-            member={member}
-            index={index}
-            last={index === order.length - 1}
-            onMove={move}
-          />
+    <div className="v9d-card-wrap">
+      <div className="v9d-pair" aria-hidden="true">
+        {[0, 1].map((i) => (
+          <div key={i} className="v9d-face v9d-front v9d-mini-card">
+            <img src={`${ART}shuttle.webp`} alt="" />
+            <span>籤</span>
+          </div>
         ))}
-      </Reorder.Group>
-      {error ? <div className="v9d-notice">{error}</div> : null}
-      <button
-        type="button"
-        className={`v9d-btn is-send${confirming ? " is-confirm" : ""}`}
-        onClick={send}
-        disabled={sending}
-      >
-        {sending ? "送出中…" : confirming ? "確定送出？送出後不能改" : "送出棒次"}
+      </div>
+      <button type="button" className="v9d-btn is-draw" onClick={onDraw} disabled={disabled}>
+        抽籤
       </button>
-    </section>
-  );
-}
-
-function LineupRow({
-  member,
-  index,
-  last,
-  onMove,
-}: {
-  member: V9DrawMember;
-  index: number;
-  last: boolean;
-  onMove: (index: number, delta: number) => void;
-}) {
-  const controls = useDragControls();
-  return (
-    <Reorder.Item
-      value={member}
-      dragListener={false}
-      dragControls={controls}
-      className="v9d-order-row"
-    >
-      <b className="v9d-leg">{index + 1}</b>
-      <span className="v9d-name">{member.name}</span>
-      <button
-        type="button"
-        aria-label="往前"
-        disabled={index === 0}
-        onClick={() => onMove(index, -1)}
-      >
-        ▲
-      </button>
-      <button type="button" aria-label="往後" disabled={last} onClick={() => onMove(index, 1)}>
-        ▼
-      </button>
-      <span
-        className="v9d-grip"
-        aria-hidden="true"
-        onPointerDown={(event) => controls.start(event)}
-      >
-        ≡
-      </span>
-    </Reorder.Item>
+      <p className="v9d-small">龍隊還是虎隊？按下抽籤揭曉（每人只能抽一次）。</p>
+    </div>
   );
 }

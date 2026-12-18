@@ -30,6 +30,7 @@ import { Route as V9RianRouteImport } from './routes/v9.rian'
 import { Route as V9testKangxuanRouteImport } from './routes/v9test.kangxuan'
 import { Route as V9testRianRouteImport } from './routes/v9test.rian'
 import { Route as V9testDrawRouteImport } from './routes/v9test_.draw'
+import { Route as V9testScoreRouteImport } from './routes/v9test_.score'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -136,6 +137,11 @@ const V9testDrawRoute = V9testDrawRouteImport.update({
   path: '/v9test/draw',
   getParentRoute: () => rootRouteImport,
 } as any)
+const V9testScoreRoute = V9testScoreRouteImport.update({
+  id: '/v9test_/score',
+  path: '/v9test/score',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -159,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/v9test/kangxuan': typeof V9testKangxuanRoute
   '/v9test/rian': typeof V9testRianRoute
   '/v9test/draw': typeof V9testDrawRoute
+  '/v9test/score': typeof V9testScoreRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/v9test/kangxuan': typeof V9testKangxuanRoute
   '/v9test/rian': typeof V9testRianRoute
   '/v9test/draw': typeof V9testDrawRoute
+  '/v9test/score': typeof V9testScoreRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -206,6 +214,7 @@ export interface FileRoutesById {
   '/v9test/kangxuan': typeof V9testKangxuanRoute
   '/v9test/rian': typeof V9testRianRoute
   '/v9test_/draw': typeof V9testDrawRoute
+  '/v9test_/score': typeof V9testScoreRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -231,6 +240,7 @@ export interface FileRouteTypes {
     | '/v9test/kangxuan'
     | '/v9test/rian'
     | '/v9test/draw'
+    | '/v9test/score'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -254,6 +264,7 @@ export interface FileRouteTypes {
     | '/v9test/kangxuan'
     | '/v9test/rian'
     | '/v9test/draw'
+    | '/v9test/score'
   id:
     | '__root__'
     | '/'
@@ -277,6 +288,7 @@ export interface FileRouteTypes {
     | '/v9test/kangxuan'
     | '/v9test/rian'
     | '/v9test_/draw'
+    | '/v9test_/score'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -291,6 +303,7 @@ export interface RootRouteChildren {
   V9testRoute: typeof V9testRouteWithChildren
   V8PreviewRoute: typeof V8PreviewRoute
   V9testDrawRoute: typeof V9testDrawRoute
+  V9testScoreRoute: typeof V9testScoreRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -442,6 +455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof V9testDrawRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/v9test_/score': {
+      id: '/v9test_/score'
+      path: '/v9test/score'
+      fullPath: '/v9test/score'
+      preLoaderRoute: typeof V9testScoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -520,6 +540,7 @@ const rootRouteChildren: RootRouteChildren = {
   V9testRoute: V9testRouteWithChildren,
   V8PreviewRoute: V8PreviewRoute,
   V9testDrawRoute: V9testDrawRoute,
+  V9testScoreRoute: V9testScoreRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

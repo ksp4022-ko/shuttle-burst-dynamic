@@ -67,6 +67,9 @@ jobs:
           # DRAW-V9: 分組抽籤 page (/v9test/draw/?event=<id>).
           mkdir -p dist/client/v9test/draw
           cp dist/client/index.html dist/client/v9test/draw/index.html
+          # DRAW-V9: public relay scoreboard (/v9test/score/?event=<id>).
+          mkdir -p dist/client/v9test/score
+          cp dist/client/index.html dist/client/v9test/score/index.html
           # /v11test/* = V11 development route (see docs/V11_BASELINE.md).
           mkdir -p dist/client/v11test dist/client/v11test/rian dist/client/v11test/kangxuan
           cp dist/client/index.html dist/client/v11test/index.html
