@@ -1,6 +1,7 @@
 // DRAW-V9 board (both teams, progress; orders only once the admin locked
 // them) and the relay score view (big score, leg, pairs on court, each leg's
 // pair points, and the pair ranking: points for / against / net).
+import { Fragment } from "react";
 import type { V9DrawBoard as Board, V9DrawTeam, V9DrawTeamKey } from "@/lib/v9-draw";
 import { V9_DRAW_TEAM_NAME } from "@/lib/v9-draw";
 import type { V9RelayScore } from "@/lib/v9-relay";
@@ -152,16 +153,22 @@ export function V9ScoreView({
           : `第 ${score.currentLeg} 棒／共 ${score.legCount} 棒・打到 ${score.target} 分`}
       </p>
       {current && !score.winner ? (
-        <div className="v9d-oncourt" aria-label="場上">
+        <div className="v9d-oncourt" aria-label={`場上・第 ${current.leg} 棒`}>
           <p className="v9d-oncourt-label">場上・第 {current.leg} 棒</p>
-          <div className="v9d-oncourt-row is-dragon">
-            <span className="v9d-oncourt-team">龍</span>
-            <PairCells pair={current.pairs.dragon} />
-          </div>
-          <div className="v9d-vs">VS</div>
-          <div className="v9d-oncourt-row is-tiger">
-            <span className="v9d-oncourt-team">虎</span>
-            <PairCells pair={current.pairs.tiger} />
+          <div className="v9d-oncourt-sides">
+            {TEAMS.map((team, i) => (
+              <Fragment key={team}>
+                {i ? <div className="v9d-vs">VS</div> : null}
+                <div className={`v9d-oncourt-side is-${team}`}>
+                  <span className="v9d-oncourt-team">{V9_DRAW_TEAM_NAME[team]}</span>
+                  {(current.pairs[team].length ? current.pairs[team] : [{ name: "" }]).map(
+                    (p, k) => (
+                      <b key={k}>{p.name || "未指定"}</b>
+                    ),
+                  )}
+                </div>
+              </Fragment>
+            ))}
           </div>
         </div>
       ) : null}

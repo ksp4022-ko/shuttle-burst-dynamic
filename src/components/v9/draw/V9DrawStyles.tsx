@@ -395,17 +395,18 @@ const V9_DRAW_CSS = `
 .v9d-score.is-over .v9d-score-meta { color: var(--d-red); font-size: 18px; }
 .v9d-oncourt { display: grid; gap: 4px; padding: 8px 10px 10px; border-radius: 14px; background: #faf6ec; }
 .v9d-oncourt-label { margin: 0; text-align: center; font-size: 12px; font-weight: 900; color: var(--d-muted); letter-spacing: .08em; }
-.v9d-oncourt-row {
-  display: grid; grid-template-columns: 30px minmax(0, 1fr) 24px minmax(0, 1fr) 30px; align-items: center;
-  padding: 6px 0; border-radius: 10px; font-size: 21px; font-weight: 900; line-height: 1.2;
+.v9d-oncourt-sides { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.v9d-oncourt-side {
+  display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 8px 6px 10px; border-radius: 12px;
+  font-size: 23px; font-weight: 900; line-height: 1.25;
 }
-.v9d-oncourt-row.is-dragon { background: rgba(31, 51, 100, .1); color: var(--d-navy); }
-.v9d-oncourt-row.is-tiger { background: rgba(184, 50, 42, .1); color: var(--d-red); }
+.v9d-oncourt-side.is-dragon { background: rgba(31, 51, 100, .1); color: var(--d-navy); border-top: 4px solid var(--d-navy); }
+.v9d-oncourt-side.is-tiger { background: rgba(184, 50, 42, .1); color: var(--d-red); border-top: 4px solid var(--d-red); }
+.v9d-oncourt-side b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v9d-oncourt-team {
-  justify-self: center; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
-  font-size: 14px; color: #fff; background: var(--d-navy);
+  margin-bottom: 2px; padding: 1px 10px; border-radius: 999px; font-size: 12px; letter-spacing: .1em; color: #fff; background: var(--d-navy);
 }
-.v9d-oncourt-row.is-tiger .v9d-oncourt-team { background: var(--d-red); }
+.v9d-oncourt-side.is-tiger .v9d-oncourt-team { background: var(--d-red); }
 .v9d-vs { justify-self: center; font-size: 14px; font-weight: 900; letter-spacing: .12em; color: var(--d-gold); text-shadow: 1px 1px 0 var(--d-ink); }
 .v9d-pa, .v9d-pb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v9d-pa { text-align: right; }
