@@ -2,17 +2,24 @@
 // the admin side and the relay score without login or Worker, so the look
 // and flow can be tried before V6-050 is deployed. The "server" is this file,
 // in the browser (localStorage, so the scoreboard tab sees the same demo):
-// the same split as the Worker (teams even, women even, men fill), others
-// draw one by one as the board polls, and the admin view picks captains,
-// draws for others, locks orders and keeps score. Nothing is sent anywhere.
+// it starts as a draft, the admin view marks each player 女 / 男 (LINE has
+// no gender; some are "remembered" from an earlier draw) and opens the draw
+// with the same split as the Worker (teams even, women even, men fill);
+// others draw one by one as the board polls, and the admin view picks
+// captains, draws for others, locks orders and keeps score. Nothing is sent
+// anywhere.
 import { v9StorageKey } from "@/lib/v9-route";
 import { v9RelayScore, type V9RelayTeam } from "@/lib/v9-relay";
 import type { V9DrawBoard, V9DrawData, V9DrawResult, V9DrawTeamKey } from "@/lib/v9-draw";
 
-type DemoPerson = { id: string; name: string; gender: "F" | "M" };
+type DemoGender = "F" | "M";
+// gender: what the admin marked (null = not yet); remembered: carried over
+// from an earlier draw, like the Worker does by member / LINE account.
+type DemoPerson = { id: string; name: string; gender: DemoGender | null; remembered: boolean };
 type DemoSlot = { team: V9DrawTeamKey; gender: "F" | "M"; signupId: string | null; at: number };
 type DemoLineup = { order: string[]; extra: string | null } | null;
 type DemoState = {
+  status?: "draft" | "open";
   people: DemoPerson[];
   slots: DemoSlot[];
   captains: Record<V9DrawTeamKey, string | null>;
@@ -24,20 +31,21 @@ type DemoState = {
 };
 
 export const V9_DEMO_ME = "demo-me";
-const OTHERS: [string, "F" | "M"][] = [
-  ["阿牛", "M"],
-  ["葉美玲", "F"],
-  ["Rich", "M"],
-  ["Kelly", "F"],
-  ["楊適丞", "M"],
-  ["Ariana", "F"],
-  ["Harry", "M"],
-  ["子齊", "M"],
-  ["吳宗恩", "M"],
-  ["千賀", "F"],
-  ["偉", "M"],
-  ["Roger", "M"],
-  ["菊", "F"],
+// [name, gender, remembered from an earlier draw]
+const OTHERS: [string, DemoGender, boolean][] = [
+  ["阿牛", "M", true],
+  ["葉美玲", "F", true],
+  ["Rich", "M", true],
+  ["Kelly", "F", false],
+  ["楊適丞", "M", true],
+  ["Ariana", "F", false],
+  ["Harry", "M", true],
+  ["子齊", "M", false],
+  ["吳宗恩", "M", true],
+  ["千賀", "F", false],
+  ["偉", "M", true],
+  ["Roger", "M", true],
+  ["菊", "F", false],
 ];
 const TEAMS: V9DrawTeamKey[] = ["dragon", "tiger"];
 
@@ -62,38 +70,52 @@ function shuffle<T>(items: T[]) {
 
 function freshState(): DemoState {
   const people: DemoPerson[] = [
-    { id: V9_DEMO_ME, name: "你（示範）", gender: "M" },
-    ...OTHERS.map(([name, gender], i) => ({ id: `demo-${i}`, name, gender })),
+    { id: V9_DEMO_ME, name: "你（示範）", gender: null, remembered: false },
+    ...OTHERS.map(([name, gender, remembered], i) => ({
+      id: `demo-${i}`,
+      name,
+      gender: remembered ? gender : null,
+      remembered,
+    })),
   ];
-  const total = people.length;
-  const women = people.filter((p) => p.gender === "F").length;
+  return {
+    status: "draft",
+    people,
+    slots: [],
+    captains: { dragon: null, tiger: null },
+    lineups: { dragon: null, tiger: null },
+    locked: { dragon: false, tiger: false },
+    points: [],
+    target: 70,
+    clock: 0,
+  };
+}
+
+// 開放抽籤: teams even (an odd total: a random team gets the extra player),
+// women even (an odd count: a random team gets the extra woman), men fill.
+function openDraw(state: DemoState) {
+  const total = state.people.length;
+  const women = state.people.filter((p) => p.gender === "F").length;
   const dragonSize = total % 2 ? Math.floor(total / 2) + (coin() ? 1 : 0) : total / 2;
-  const dragonWomen = women % 2 ? Math.floor(women / 2) + (coin() ? 1 : 0) : women / 2;
+  let dragonWomen = women % 2 ? Math.floor(women / 2) + (coin() ? 1 : 0) : women / 2;
+  dragonWomen = Math.min(dragonWomen, dragonSize);
+  if (women - dragonWomen > total - dragonSize) dragonWomen = women - (total - dragonSize);
   const sizes = { dragon: dragonSize, tiger: total - dragonSize };
   const womenOf = { dragon: dragonWomen, tiger: women - dragonWomen };
-  const slots: DemoSlot[] = shuffle(
+  state.slots = shuffle(
     TEAMS.flatMap((team) =>
       Array.from({ length: sizes[team] }, (_, i) => ({
         team,
-        gender: (i < womenOf[team] ? "F" : "M") as "F" | "M",
+        gender: (i < womenOf[team] ? "F" : "M") as DemoGender,
         signupId: null,
         at: 0,
       })),
     ),
   );
-  const state: DemoState = {
-    people,
-    slots,
-    captains: { dragon: null, tiger: null },
-    lineups: { dragon: null, tiger: null },
-    locked: { dragon: false, tiger: false },
-    points: [],
-    target: Math.max(sizes.dragon, sizes.tiger) * 10,
-    clock: 0,
-  };
-  // A few have drawn before you arrive.
+  state.status = "open";
+  state.target = Math.max(sizes.dragon, sizes.tiger) * 10;
+  // A few draw right away, before you arrive.
   for (let i = 0; i < 4; i += 1) drawOther(state);
-  return state;
 }
 
 function load(): DemoState {
@@ -101,7 +123,9 @@ function load(): DemoState {
     const raw = window.localStorage.getItem(key());
     if (raw) {
       const state = JSON.parse(raw) as DemoState;
-      if (Array.isArray(state.points) && state.locked) return state;
+      // Older demo data (before the 標記性別 step) had no status and is
+      // started over.
+      if (Array.isArray(state.points) && state.locked && state.status) return state;
     }
   } catch {
     // Storage blocked: a new demo each time.
@@ -133,6 +157,7 @@ function take(state: DemoState, person: DemoPerson) {
 }
 
 function drawOther(state: DemoState) {
+  if (state.status !== "open") return;
   const drawn = new Set(state.slots.map((slot) => slot.signupId));
   const waiting = state.people.filter((p) => p.id !== V9_DEMO_ME && !drawn.has(p.id));
   const next = waiting[Math.floor(Math.random() * waiting.length)];
@@ -223,7 +248,7 @@ function board(state: DemoState, admin: boolean): V9DrawBoard {
     },
   };
   return {
-    status: "open",
+    status: state.status === "open" ? "open" : "draft",
     total: state.people.length,
     drawn: state.slots.filter((s) => s.signupId).length,
     teams,
@@ -259,7 +284,7 @@ function view(state: DemoState): V9DrawData {
       signupId: V9_DEMO_ME,
       name: "你（示範）",
       team: mine ? mine.team : null,
-      canDraw: !mine,
+      canDraw: !mine && state.status === "open",
       captain,
       ...(captain
         ? {
@@ -290,6 +315,7 @@ export async function demoFetchDraw(): Promise<V9DrawData> {
 export async function demoPostDraw(): Promise<V9DrawResult> {
   const state = load();
   const me = state.people.find((p) => p.id === V9_DEMO_ME) as DemoPerson;
+  if (state.status !== "open") fail("DRAW_NOT_OPEN", "抽籤尚未開放。");
   const result = take(state, me);
   settleCaptains(state);
   save(state);
@@ -320,6 +346,8 @@ export async function demoScoreboard() {
 // --- admin view ---
 
 export type V9DemoAdmin = {
+  status: "draft" | "open";
+  people: { signupId: string; name: string; gender: DemoGender | null; remembered: boolean }[];
   board: V9DrawBoard;
   undrawn: { signupId: string; name: string }[];
 };
@@ -327,6 +355,13 @@ export type V9DemoAdmin = {
 function adminView(state: DemoState): V9DemoAdmin {
   const drawn = new Set(state.slots.map((s) => s.signupId));
   return {
+    status: state.status === "open" ? "open" : "draft",
+    people: state.people.map((p) => ({
+      signupId: p.id,
+      name: p.name,
+      gender: p.gender,
+      remembered: p.remembered,
+    })),
     board: board(state, true),
     undrawn: state.people
       .filter((p) => !drawn.has(p.id))
@@ -343,6 +378,38 @@ function adminWrite(change: (state: DemoState) => void): V9DemoAdmin {
 
 export function demoAdmin(): V9DemoAdmin {
   return adminWrite(() => undefined);
+}
+
+export function demoAdminMark(signupId: string, gender: DemoGender) {
+  return adminWrite((state) => {
+    if (state.status === "open") fail("DRAW_ALREADY_OPEN", "抽籤已開放，要改性別請先重設抽籤。");
+    const person = state.people.find((p) => p.id === signupId);
+    if (person) person.gender = gender;
+  });
+}
+
+export function demoAdminOpen() {
+  return adminWrite((state) => {
+    if (state.status === "open") return;
+    const missing = state.people.filter((p) => !p.gender).length;
+    if (missing) fail("DRAW_GENDER_MISSING", `還有 ${missing} 人未標性別。`);
+    openDraw(state);
+  });
+}
+
+// Back to the draft: slots, captains, orders and score go; the marks stay
+// (and count as remembered), like the Worker's reset.
+export function demoAdminBackToDraft() {
+  return adminWrite((state) => {
+    state.status = "draft";
+    state.slots = [];
+    state.captains = { dragon: null, tiger: null };
+    state.lineups = { dragon: null, tiger: null };
+    state.locked = { dragon: false, tiger: false };
+    state.points = [];
+    state.clock = 0;
+    for (const p of state.people) if (p.gender) p.remembered = true;
+  });
 }
 
 export function demoAdminDrawFor(signupId: string) {

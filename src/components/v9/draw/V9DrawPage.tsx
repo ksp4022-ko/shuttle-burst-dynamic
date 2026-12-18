@@ -262,7 +262,18 @@ export function V9DrawPage() {
           <>
             <section className="v9d-draw" aria-live="polite">
               {data.board.status !== "open" ? (
-                <div className="v9d-wait">抽籤尚未開放，請等管理員開放。</div>
+                <div className="v9d-wait">
+                  抽籤尚未開放，請等管理員開放。
+                  {demo ? (
+                    <button
+                      type="button"
+                      className="v9d-mini v9d-wait-go"
+                      onClick={() => setAdminView(true)}
+                    >
+                      示範：到管理員視角標性別、開放抽籤
+                    </button>
+                  ) : null}
+                </div>
               ) : !demo || rite === "shake" ? (
                 <V9ShakeDraw
                   key={`shake-${demoRound}`}

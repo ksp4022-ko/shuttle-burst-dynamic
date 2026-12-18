@@ -85,7 +85,8 @@ const V9_DRAW_CSS = `
   background: var(--d-white); border: var(--d-line); border-radius: 22px; padding: 18px 16px 16px;
   box-shadow: 0 5px 0 var(--d-ink);
 }
-.v9d-wait { font-size: 16px; font-weight: 800; color: var(--d-muted); padding: 18px 0; }
+.v9d-wait { display: grid; justify-items: center; gap: 10px; font-size: 16px; font-weight: 800; color: var(--d-muted); padding: 18px 0; }
+.v9d-wait-go { font-size: 14px; }
 .v9d-notice { background: #ffe1dd; color: var(--d-red); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 700; }
 .v9d-small { margin: 0; color: var(--d-muted); font-size: 13px; line-height: 1.5; text-align: center; }
 .v9d-result { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: .06em; }
@@ -433,6 +434,17 @@ const V9_DRAW_CSS = `
 .v9d-admin-team.is-tiger { border-color: var(--d-red); }
 .v9d-admin-team h4 { margin: 0; font-size: 15px; font-weight: 900; }
 .v9d-admin-team label { display: grid; gap: 3px; font-size: 12px; font-weight: 800; }
+.v9d-left { text-align: left; }
+.v9d-admin .v9d-btn.is-draw { width: 100%; font-size: 18px; letter-spacing: .04em; }
+.v9d-gender-sum { margin: 0; font-size: 14px; font-weight: 900; }
+.v9d-gender-sum b { color: var(--d-red-2); }
+.v9d-gender-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.v9d-gender-list li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 10px; }
+.v9d-gender-list li.is-missing { background: #fdecea; }
+.v9d-gender-list .v9d-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 800; }
+.v9d-page .v9d-gender-btn { width: 44px; height: 34px; border: 2px solid var(--d-ink); border-radius: 9px; background: var(--d-white); font-weight: 900; color: var(--d-ink); }
+.v9d-page .v9d-gender-btn.is-F[aria-pressed="true"] { background: #b3264a; border-color: #b3264a; color: #fff; }
+.v9d-page .v9d-gender-btn.is-M[aria-pressed="true"] { background: var(--d-navy); color: var(--d-gold-soft); }
 .v9d-admin-team h4 small { margin-left: 6px; font-size: 11px; font-weight: 800; color: var(--d-muted); }
 .v9d-admin-members { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 13px; font-weight: 700; }
 .v9d-admin-members li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

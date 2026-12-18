@@ -1,10 +1,15 @@
 // DRAW-V9 示範模式「管理員視角」: what the admin does in V10, on the demo data
-// (src/lib/v9-draw-demo.ts): draw for others, pick captains, lock / unlock
-// orders, set the target and keep score (+1, undo, clear).
+// (src/lib/v9-draw-demo.ts): mark each player 女 / 男 and open the draw
+// (LINE has no gender, so the admin marks it; earlier marks are remembered),
+// draw for others, pick captains, lock / unlock orders, set the target and
+// keep score (+1, undo, clear); 重設抽籤 goes back to the marking.
 import { useCallback, useEffect, useState } from "react";
 import { V9_DRAW_TEAM_NAME, type V9DrawTeamKey } from "@/lib/v9-draw";
 import {
   demoAdmin,
+  demoAdminBackToDraft,
+  demoAdminMark,
+  demoAdminOpen,
   demoAdminCaptain,
   demoAdminClear,
   demoAdminDrawAllOthers,
@@ -23,6 +28,7 @@ export function V9DrawDemoAdmin({ onChanged }: { onChanged: () => void }) {
   const [data, setData] = useState<V9DemoAdmin | null>(null);
   const [error, setError] = useState("");
   const [clearArmed, setClearArmed] = useState(false);
+  const [resetArmed, setResetArmed] = useState(false);
 
   const refresh = useCallback(() => setData(demoAdmin()), []);
   useEffect(() => {
@@ -43,6 +49,69 @@ export function V9DrawDemoAdmin({ onChanged }: { onChanged: () => void }) {
 
   if (!data) return null;
   const { board, undrawn } = data;
+  if (data.status === "draft") {
+    const { people } = data;
+    const women = people.filter((p) => p.gender === "F").length;
+    const men = people.filter((p) => p.gender === "M").length;
+    const missing = people.length - women - men;
+    return (
+      <section className="v9d-admin">
+        <h2>管理員視角（示範）</h2>
+        <p className="v9d-small">
+          正式版在 V10「當次聚會」的「分組抽籤」卡操作；這裡用示範資料試同樣的步驟。
+        </p>
+        <div className="v9d-admin-block">
+          <h3>1. 標記性別</h3>
+          <p className="v9d-small v9d-left">
+            LINE
+            帳號沒有性別資料，請依報名名字幫每個人點「女／男」。標過一次會記住，下次抽籤自動帶入（標「上次」的就是帶入的）。開放時女生會平均分到兩隊。
+          </p>
+          <p className="v9d-gender-sum">
+            共 {people.length} 人・女 {women}・男 {men}
+            {missing ? <b>・未標 {missing}</b> : null}
+          </p>
+          <ul className="v9d-gender-list">
+            {people.map((p) => (
+              <li key={p.signupId} className={p.gender ? "" : "is-missing"}>
+                <span className="v9d-name">
+                  {p.name}
+                  {p.remembered ? <em className="v9d-tag">上次</em> : null}
+                </span>
+                {(["F", "M"] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    className={`v9d-gender-btn is-${g}`}
+                    aria-pressed={p.gender === g}
+                    onClick={() => run(() => demoAdminMark(p.signupId, g))}
+                  >
+                    {g === "F" ? "女" : "男"}
+                  </button>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="v9d-admin-block">
+          <h3>2. 開放抽籤</h3>
+          <button
+            type="button"
+            className="v9d-btn is-draw"
+            disabled={missing > 0}
+            onClick={() => run(demoAdminOpen)}
+          >
+            {missing ? `還有 ${missing} 人未標性別` : "開放抽籤"}
+          </button>
+          <p className="v9d-small">
+            {women % 2
+              ? `女生 ${women} 人：一隊 ${Math.ceil(women / 2)} 位、一隊 ${Math.floor(women / 2)} 位（多的那位隨機）。`
+              : `女生 ${women} 人：兩隊各 ${women / 2} 位。`}
+          </p>
+        </div>
+        {error ? <div className="v9d-notice">{error}</div> : null}
+      </section>
+    );
+  }
   const score = board.score;
   const scoreUrl = `${import.meta.env.BASE_URL}v9test/score/?demo=1`;
   return (
@@ -216,6 +285,22 @@ export function V9DrawDemoAdmin({ onChanged }: { onChanged: () => void }) {
             <V9ScoreView score={score} compact />
           </>
         )}
+      </div>
+      <div className="v9d-admin-block">
+        <button
+          type="button"
+          className={`v9d-mini${resetArmed ? " is-danger" : ""}`}
+          onClick={() => {
+            if (!resetArmed) {
+              setResetArmed(true);
+              return;
+            }
+            setResetArmed(false);
+            run(demoAdminBackToDraft);
+          }}
+        >
+          {resetArmed ? "再按一次：清掉抽籤結果，回到標記性別" : "重設抽籤（回到標記性別）"}
+        </button>
       </div>
       {error ? <div className="v9d-notice">{error}</div> : null}
     </section>
