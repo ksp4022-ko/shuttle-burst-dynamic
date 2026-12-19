@@ -100,6 +100,16 @@ const ART = `${import.meta.env.BASE_URL}v9/mascot/`;
 const list = (players: SwapPlayer[]) =>
   players.map((p) => `${p.no ? `棒次 ${p.no} ` : ""}${p.name}`).join("、");
 
+// "第 5、6 棒 開始": the 棒次 numbers now on court (the one staying, then
+// the one coming on); a team one short may differ on its last leg.
+function legLabel(swap: V9LegSwapInfo) {
+  const nos = (team: V9RelayTeam) =>
+    [...swap.teams[team].stay, ...swap.teams[team].on].map((p) => p.no ?? "–").join("、");
+  const dragon = nos("dragon");
+  const tiger = nos("tiger");
+  return dragon === tiger ? `第 ${dragon} 棒 開始` : `龍 ${dragon}／虎 ${tiger} 棒 開始`;
+}
+
 export function V9LegSwapPopup({ swap, onClose }: { swap: V9LegSwapInfo; onClose: () => void }) {
   return (
     <div
@@ -135,9 +145,7 @@ export function V9LegSwapPopup({ swap, onClose }: { swap: V9LegSwapInfo; onClose
             ? [
                 <div key="stamp" className="v9d-swap-stamp">
                   換棒
-                  <small>
-                    第 {swap.leg} 棒開始・龍 {swap.totals.dragon}：{swap.totals.tiger} 虎
-                  </small>
+                  <small>{legLabel(swap)}</small>
                 </div>,
                 half,
               ]
