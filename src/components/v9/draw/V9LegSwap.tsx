@@ -1,9 +1,9 @@
-// DRAW-V9 換棒提醒: when the score moves on to the next leg (either team first
-// reaching the next multiple of 10), a centre pop-up puts the exchange first:
-// for each team (龍隊 offset left, 虎隊 offset right, a diagonal) the player
-// going off ⇄ the player coming on, each with their 棒次 number so everyone
-// knows their place, and who stays on (續打). The one going off is only
-// dimmed (never struck through). Not on the first load, not when an undo goes
+// DRAW-V9 換棒提醒 (版本 C 斜切對決): when the score moves on to the next leg
+// (either team first reaching the next multiple of 10), a pop-up split on a
+// diagonal, 龍隊 blue above and 虎隊 red below with their mascots, a gold
+// 換棒 stamp across the cut; each half puts the player coming on first (big
+// name, 棒次 number), thanks the one going off (辛苦了, never struck through)
+// and names the partner who stays. Not on the first load, not when an undo goes
 // back a leg, not when the game is over; a jump over several legs shows the
 // newest. Closed with 知道了.
 import { useEffect, useRef, useState } from "react";
@@ -96,17 +96,9 @@ export function useV9LegSwap(score: V9RelayScore | null | undefined) {
   return { swap, close: () => setSwap(null) };
 }
 
-function Player({ p, kind }: { p: SwapPlayer; kind: "off" | "on" | "stay" }) {
-  return (
-    <span className={`v9d-swap-player is-${kind}`}>
-      <span className="v9d-swap-no">
-        <small>棒次</small>
-        {p.no ?? "–"}
-      </span>
-      <b>{p.name}</b>
-    </span>
-  );
-}
+const ART = `${import.meta.env.BASE_URL}v9/mascot/`;
+const list = (players: SwapPlayer[]) =>
+  players.map((p) => `${p.no ? `棒次 ${p.no} ` : ""}${p.name}`).join("、");
 
 export function V9LegSwapPopup({ swap, onClose }: { swap: V9LegSwapInfo; onClose: () => void }) {
   return (
@@ -117,55 +109,39 @@ export function V9LegSwapPopup({ swap, onClose }: { swap: V9LegSwapInfo; onClose
       aria-label={`換棒，第 ${swap.leg} 棒`}
     >
       <div className="v9d-swap-card" key={swap.leg}>
-        <header className="v9d-swap-head">
-          <h2>換棒</h2>
-          <div>
-            <span className="v9d-swap-leg">第 {swap.leg} 棒開始</span>
-            <span className="v9d-swap-score">
-              <b className="is-dragon">龍 {swap.totals.dragon}</b>：
-              <b className="is-tiger">{swap.totals.tiger} 虎</b>
-            </span>
-          </div>
-        </header>
         {TEAMS.map((team) => {
           const t = swap.teams[team];
-          const rows = Math.max(t.off.length, t.on.length);
-          return (
-            <section key={team} className={`v9d-swap-team is-${team}`}>
-              <h3>{V9_DRAW_TEAM_NAME[team]}</h3>
-              {Array.from({ length: rows }, (_, i) => {
-                const off = t.off[i];
-                const on = t.on[i];
-                return (
-                  <div key={i} className="v9d-swap-row">
-                    <div className="v9d-swap-col">
-                      <em>下場休息</em>
-                      {off ? (
-                        <Player p={off} kind="off" />
-                      ) : (
-                        <span className="v9d-swap-none">—</span>
-                      )}
-                    </div>
-                    <span className="v9d-swap-arrow" aria-label="換成">
-                      ➜
+          const half = (
+            <div key={team} className={`v9d-swap-half is-${team}`}>
+              <img className="v9d-swap-mascot" src={`${ART}rally-${team}.webp`} alt="" />
+              <span className="v9d-swap-team">{V9_DRAW_TEAM_NAME[team]}</span>
+              {t.off.length ? <span className="v9d-swap-thanks">辛苦了・{list(t.off)}</span> : null}
+              {t.on.map((p) => (
+                <div key={p.name} className="v9d-swap-in">
+                  <span className="v9d-swap-up">↑ 上場</span>
+                  <span className="v9d-swap-person">
+                    <span className="v9d-swap-no">
+                      <small>棒次</small>
+                      {p.no ?? "–"}
                     </span>
-                    <div className="v9d-swap-col is-in">
-                      <em>上場</em>
-                      {on ? <Player p={on} kind="on" /> : <span className="v9d-swap-none">—</span>}
-                    </div>
-                  </div>
-                );
-              })}
-              {t.stay.length ? (
-                <p className="v9d-swap-stay">
-                  續打
-                  {t.stay.map((p) => (
-                    <Player key={p.name} p={p} kind="stay" />
-                  ))}
-                </p>
-              ) : null}
-            </section>
+                    <b>{p.name}</b>
+                  </span>
+                </div>
+              ))}
+              {t.stay.length ? <span className="v9d-swap-pair">搭檔：{list(t.stay)}</span> : null}
+            </div>
           );
+          return team === "tiger"
+            ? [
+                <div key="stamp" className="v9d-swap-stamp">
+                  換棒
+                  <small>
+                    第 {swap.leg} 棒開始・龍 {swap.totals.dragon}：{swap.totals.tiger} 虎
+                  </small>
+                </div>,
+                half,
+              ]
+            : half;
         })}
         <button type="button" className="v9d-btn is-draw v9d-swap-ok" onClick={onClose}>
           知道了
