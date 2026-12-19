@@ -5,7 +5,7 @@
 // name, 棒次 number), thanks the one going off (辛苦了, never struck through)
 // and names the partner who stays. Not on the first load, not when an undo goes
 // back a leg, not when the game is over; a jump over several legs shows the
-// newest. Closed with 知道了.
+// newest. Closed with "Ready. Go!".
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { V9RelayLeg, V9RelayPair, V9RelayScore, V9RelayTeam } from "@/lib/v9-relay";
 import { V9_DRAW_TEAM_NAME } from "@/lib/v9-draw";
@@ -98,7 +98,7 @@ export function useV9LegSwap(score: V9RelayScore | null | undefined) {
 
 const ART = `${import.meta.env.BASE_URL}v9/mascot/`;
 // Names in the team's bright colour, each after its number: a small circle
-// (yellow for the partner, outlined for the one going off).
+// (outlined, the same for the partner and the one going off).
 function Names({ players, chip }: { players: SwapPlayer[]; chip: "gold" | "line" }) {
   return (
     <>
@@ -156,7 +156,7 @@ export function V9LegSwapPopup({ swap, onClose }: { swap: V9LegSwapInfo; onClose
               {t.stay.length ? (
                 <span className="v9d-swap-pair">
                   搭檔：
-                  <Names players={t.stay} chip="gold" />
+                  <Names players={t.stay} chip="line" />
                 </span>
               ) : null}
             </div>
@@ -172,7 +172,7 @@ export function V9LegSwapPopup({ swap, onClose }: { swap: V9LegSwapInfo; onClose
             : half;
         })}
         <button type="button" className="v9d-btn is-draw v9d-swap-ok" onClick={onClose}>
-          知道了
+          Ready. Go!
         </button>
       </div>
     </div>

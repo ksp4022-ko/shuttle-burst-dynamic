@@ -442,7 +442,7 @@ const V9_DRAW_CSS = `
   0% { transform: translate(-50%, -62%) rotate(-8deg) scale(2.2); opacity: 0; }
   100% { transform: translate(-50%, -62%) rotate(-8deg); opacity: 1; }
 }
-.v9d-swap .v9d-btn.v9d-swap-ok { position: absolute; left: 16px; right: 16px; bottom: 14px; z-index: 3; width: auto; }
+.v9d-swap .v9d-btn.v9d-swap-ok { position: absolute; left: 16px; right: 16px; bottom: 14px; z-index: 3; width: auto; font-size: 24px; font-weight: 900; letter-spacing: .04em; }
 
 /* score */
 .v9d-score {
