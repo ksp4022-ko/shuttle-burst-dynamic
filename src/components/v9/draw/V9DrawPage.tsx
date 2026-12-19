@@ -22,6 +22,7 @@ import { V9DrawStyles } from "./V9DrawStyles";
 import { V9DrawCeremony } from "./V9DrawCeremony";
 import { V9ShakeDraw } from "./V9ShakeDraw";
 import { V9DrawTeams, V9ScoreView } from "./V9DrawBoard";
+import { V9LegSwapPopup, useV9LegSwap } from "./V9LegSwap";
 import { V9DrawLineup } from "./V9DrawLineup";
 import { V9DrawDemoAdmin } from "./V9DrawDemoAdmin";
 
@@ -146,6 +147,8 @@ export function V9DrawPage() {
     if (team) setCeremony({ team });
     else setCeremony(null);
   };
+
+  const legSwap = useV9LegSwap(data?.board.score);
 
   const testRoute = isV9TestRoute();
   let content: React.ReactNode;
@@ -331,6 +334,7 @@ export function V9DrawPage() {
       <V9PreviewBadge />
       <main className="v9d-main">{content}</main>
       {ceremony ? <V9DrawCeremony team={ceremony.team} onClose={() => setCeremony(null)} /> : null}
+      {legSwap.swap ? <V9LegSwapPopup swap={legSwap.swap} onClose={legSwap.close} /> : null}
     </div>
   );
 }

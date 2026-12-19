@@ -19,6 +19,7 @@ import { isV9TestRoute } from "@/lib/v9-route";
 import { V9PreviewBadge } from "../V9PreviewBadge";
 import { V9DrawStyles } from "./V9DrawStyles";
 import { V9DrawTeams, V9ScoreView } from "./V9DrawBoard";
+import { V9LegSwapPopup, useV9LegSwap } from "./V9LegSwap";
 
 const POLL_MS = 2000;
 // A second tap on the same team this soon counts as a slip, not a point.
@@ -109,6 +110,8 @@ export function V9ScorePage() {
     }
   };
 
+  const legSwap = useV9LegSwap(data?.board.score);
+
   // Keep the screen on while the game is being scored.
   const scoring = Boolean(data?.board.score.ready && !data.board.score.winner);
   useEffect(() => {
@@ -189,6 +192,7 @@ export function V9ScorePage() {
       <V9DrawStyles />
       <V9PreviewBadge />
       <main className="v9d-main">{content}</main>
+      {legSwap.swap ? <V9LegSwapPopup swap={legSwap.swap} onClose={legSwap.close} /> : null}
     </div>
   );
 }
