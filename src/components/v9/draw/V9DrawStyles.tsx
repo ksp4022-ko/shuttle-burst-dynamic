@@ -416,10 +416,20 @@ const V9_DRAW_CSS = `
 }
 .v9d-swap-no {
   flex: none; display: grid; place-items: center; align-content: center; width: 60px; height: 60px; border-radius: 50%;
-  background: var(--d-gold); color: var(--d-ink); border: 3px solid var(--d-ink); font-size: 30px; font-weight: 900; line-height: 1;
+  background: var(--d-gold); color: var(--d-ink); border: 3px solid var(--d-ink); font-size: 34px; font-weight: 900; line-height: 1;
 }
-.v9d-swap-no small { font-size: 9.5px; letter-spacing: .04em; margin-bottom: 1px; }
 .v9d-swap-pair { font-size: 21px; font-weight: 900; color: rgba(255, 255, 255, .92); }
+.v9d-swap-thanks, .v9d-swap-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.v9d-swap-half.is-tiger .v9d-swap-thanks, .v9d-swap-half.is-tiger .v9d-swap-pair { justify-content: flex-end; }
+.v9d-swap-chip {
+  flex: none; display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; border-radius: 50%;
+  font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.v9d-swap-chip.is-gold { background: var(--d-gold); color: var(--d-ink); border: 2px solid var(--d-ink); }
+.v9d-swap-chip.is-line { border: 2px solid rgba(255, 255, 255, .75); color: #fff; font-size: .9em; }
+.v9d-swap-half.is-dragon .v9d-swap-name, .v9d-swap-half.is-dragon .v9d-swap-person b { color: #8fe3ff; }
+.v9d-swap-half.is-tiger .v9d-swap-name, .v9d-swap-half.is-tiger .v9d-swap-person b { color: #ffe36e; }
+.v9d-swap-name { font-weight: 900; }
 .v9d-swap-stamp {
   position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -62%) rotate(-8deg); white-space: nowrap;
   display: grid; justify-items: center; padding: 4px 20px 6px; border: 3px solid var(--d-ink); border-radius: 14px;

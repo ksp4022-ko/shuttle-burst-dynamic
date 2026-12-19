@@ -6,7 +6,7 @@
 // and names the partner who stays. Not on the first load, not when an undo goes
 // back a leg, not when the game is over; a jump over several legs shows the
 // newest. Closed with 知道了.
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { V9RelayLeg, V9RelayPair, V9RelayScore, V9RelayTeam } from "@/lib/v9-relay";
 import { V9_DRAW_TEAM_NAME } from "@/lib/v9-draw";
 
@@ -97,8 +97,21 @@ export function useV9LegSwap(score: V9RelayScore | null | undefined) {
 }
 
 const ART = `${import.meta.env.BASE_URL}v9/mascot/`;
-const list = (players: SwapPlayer[]) =>
-  players.map((p) => `${p.no ? `棒次 ${p.no} ` : ""}${p.name}`).join("、");
+// Names in the team's bright colour, each after its number: a small circle
+// (yellow for the partner, outlined for the one going off).
+function Names({ players, chip }: { players: SwapPlayer[]; chip: "gold" | "line" }) {
+  return (
+    <>
+      {players.map((p, i) => (
+        <Fragment key={p.name}>
+          {i ? "、" : null}
+          <span className={`v9d-swap-chip is-${chip}`}>{p.no ?? "–"}</span>
+          <span className="v9d-swap-name">{p.name}</span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 // "第 5、6 棒 開始": the 棒次 numbers now on court (the one staying, then
 // the one coming on); a team one short may differ on its last leg.
@@ -125,20 +138,27 @@ export function V9LegSwapPopup({ swap, onClose }: { swap: V9LegSwapInfo; onClose
             <div key={team} className={`v9d-swap-half is-${team}`}>
               <img className="v9d-swap-mascot" src={`${ART}rally-${team}.webp`} alt="" />
               <span className="v9d-swap-team">{V9_DRAW_TEAM_NAME[team]}</span>
-              {t.off.length ? <span className="v9d-swap-thanks">辛苦了・{list(t.off)}</span> : null}
+              {t.off.length ? (
+                <span className="v9d-swap-thanks">
+                  辛苦了・
+                  <Names players={t.off} chip="line" />
+                </span>
+              ) : null}
               {t.on.map((p) => (
                 <div key={p.name} className="v9d-swap-in">
                   <span className="v9d-swap-up">↑ 上場</span>
                   <span className="v9d-swap-person">
-                    <span className="v9d-swap-no">
-                      <small>棒次</small>
-                      {p.no ?? "–"}
-                    </span>
+                    <span className="v9d-swap-no">{p.no ?? "–"}</span>
                     <b>{p.name}</b>
                   </span>
                 </div>
               ))}
-              {t.stay.length ? <span className="v9d-swap-pair">搭檔：{list(t.stay)}</span> : null}
+              {t.stay.length ? (
+                <span className="v9d-swap-pair">
+                  搭檔：
+                  <Names players={t.stay} chip="gold" />
+                </span>
+              ) : null}
             </div>
           );
           return team === "tiger"
