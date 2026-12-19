@@ -402,12 +402,12 @@ const V9_DRAW_CSS = `
 .v9d-swap-mascot { position: absolute; width: 28%; max-width: 110px; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, .25)); pointer-events: none; }
 .v9d-swap-half.is-dragon .v9d-swap-mascot { right: 4%; top: 8%; }
 .v9d-swap-half.is-tiger .v9d-swap-mascot { left: 4%; top: 30%; width: 25%; }
-.v9d-swap-team { font-size: 14px; font-weight: 900; letter-spacing: .14em; color: var(--d-gold-soft); }
-.v9d-swap-thanks { font-size: 15px; font-weight: 700; color: rgba(255, 255, 255, .82); }
+.v9d-swap-team { font-size: 17px; font-weight: 900; letter-spacing: .14em; color: var(--d-gold-soft); }
+.v9d-swap-thanks { font-size: 18px; font-weight: 800; color: rgba(255, 255, 255, .82); }
 .v9d-swap-in { display: grid; gap: 2px; animation: v9d-swap-drop .55s cubic-bezier(.2, 1.5, .4, 1) 1s both; }
 .v9d-swap-half.is-tiger .v9d-swap-in { justify-items: end; }
 @keyframes v9d-swap-drop { 0% { transform: translateY(-24px) scale(.8); opacity: 0; } 100% { transform: none; opacity: 1; } }
-.v9d-swap-up { font-size: 13px; font-weight: 900; color: var(--d-gold-soft); }
+.v9d-swap-up { font-size: 16px; font-weight: 900; color: var(--d-gold-soft); }
 .v9d-swap-person { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
 .v9d-swap-half.is-tiger .v9d-swap-person { flex-direction: row-reverse; }
 .v9d-swap-person b {
@@ -419,7 +419,7 @@ const V9_DRAW_CSS = `
   background: var(--d-gold); color: var(--d-ink); border: 3px solid var(--d-ink); font-size: 30px; font-weight: 900; line-height: 1;
 }
 .v9d-swap-no small { font-size: 9.5px; letter-spacing: .04em; margin-bottom: 1px; }
-.v9d-swap-pair { font-size: 14px; font-weight: 700; color: rgba(255, 255, 255, .78); }
+.v9d-swap-pair { font-size: 21px; font-weight: 900; color: rgba(255, 255, 255, .92); }
 .v9d-swap-stamp {
   position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -62%) rotate(-8deg); white-space: nowrap;
   display: grid; justify-items: center; padding: 4px 20px 6px; border: 3px solid var(--d-ink); border-radius: 14px;
@@ -427,7 +427,7 @@ const V9_DRAW_CSS = `
   font-size: 46px; line-height: 1.05; font-weight: 900; letter-spacing: .12em;
   animation: v9d-swap-stamp .5s cubic-bezier(.2, 1.6, .4, 1) .3s both;
 }
-.v9d-swap-stamp small { font-size: 13px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.v9d-swap-stamp small { font-size: 20px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 @keyframes v9d-swap-stamp {
   0% { transform: translate(-50%, -62%) rotate(-8deg) scale(2.2); opacity: 0; }
   100% { transform: translate(-50%, -62%) rotate(-8deg); opacity: 1; }
