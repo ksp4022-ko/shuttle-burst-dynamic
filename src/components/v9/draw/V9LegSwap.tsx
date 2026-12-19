@@ -2,7 +2,7 @@
 // (either team first reaching the next multiple of 10), a pop-up split on a
 // diagonal, 龍隊 blue above and 虎隊 red below with their mascots, a gold
 // 換棒 stamp across the cut; each half puts the player coming on first (big
-// name, 棒次 number), thanks the one going off (辛苦了, never struck through)
+// name, 棒次 number and a gold 上場！ stamp beside the name), thanks the one going off (辛苦了, never struck through)
 // and names the partner who stays. Not on the first load, not when an undo goes
 // back a leg, not when the game is over; a jump over several legs shows the
 // newest. Closed with "Ready. Go!".
@@ -146,10 +146,10 @@ export function V9LegSwapPopup({ swap, onClose }: { swap: V9LegSwapInfo; onClose
               ) : null}
               {t.on.map((p) => (
                 <div key={p.name} className="v9d-swap-in">
-                  <span className="v9d-swap-up">↑ 上場</span>
                   <span className="v9d-swap-person">
                     <span className="v9d-swap-no">{p.no ?? "–"}</span>
                     <b>{p.name}</b>
+                    <span className="v9d-swap-up">上場！</span>
                   </span>
                 </div>
               ))}
