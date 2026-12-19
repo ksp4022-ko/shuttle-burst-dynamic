@@ -161,6 +161,8 @@ RETURNING team;
 
 ## 5. 第二輪定案（2026-12-18，使用者逐項確認；已實作，待部署與驗收）
 
+> **部署（2026-12-19）**：V6-050 程式（含看板記分 083fc2b）已隨 V6-051（main 2aa5965，Cloudflare version bdde4a57）上線；migration 0028 由 Codex 以 `--file` 補套（未用 migrations apply、未改 d1_migrations，因 0020–0026 先前亦以 --file 套用）。正式 D1 已有 6 張 draw_ 表；scoreboard 404 DRAW_NOT_FOUND、score 409 DRAW_NOT_OPEN、admin 無密碼 401 驗證通過。待使用者在 V10 實際跑一次正式流程。
+
 實作：Worker `f6c1ca7`（V6-050 review，0028 加 draw_scores 等欄位，尚未部署）；前端 /v9test PREVIEW 12/18-1（抽籤頁翻牌儀式、示範頁搖籤版與管理員視角、隊長儲存棒次、公開看板 `/v9test/score/?event=<id>`、V10 卡鎖定棒次與記分）。
 
 規則對照：傳羽運動網〈羽球團體接力賽賽制〉（2016 部落格，非正式規程）——搭檔輪轉 (1,2)(2,3)…(N,1)、任一隊先到 10 的倍數兩隊同時換棒（後到同一個 10 分不換）、先到目標分數即勝（平分不加分、不用贏 2 分）、目標分數依人數（人數 × 10），皆一致。
