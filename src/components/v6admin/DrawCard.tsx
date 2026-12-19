@@ -2,7 +2,7 @@
 // 準備名單（鎖定正取）→ 標性別 → 開放抽籤 → 代抽（沒連 LINE 的人）→ 指定隊長 → 重置
 // (two taps + the Worker's confirm word). The draw itself is always the
 // Worker's; this card never decides a team.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AdminApiError,
   adminApi,
@@ -11,11 +11,21 @@ import {
   type AdminDrawTeamKey,
 } from "@/lib/v6admin-api";
 import type { V9RelayScore as AdminDrawScore } from "@/lib/v9-relay";
+import { V9_DRAW_STAGES } from "@/lib/v9-draw-stage";
 import { runWrite, useToast, type WriteLock } from "@/lib/v6admin-write";
 import { Toast } from "./AdminParts";
 
 const TEAM_NAME: Record<AdminDrawTeamKey, string> = { dragon: "龍隊", tiger: "虎隊" };
 const TEAMS: AdminDrawTeamKey[] = ["dragon", "tiger"];
+
+// The same stages players see (src/lib/v9-draw-stage.ts), read off the board.
+function adminStage(board: NonNullable<AdminDraw["board"]>) {
+  if (board.status !== "open") return 0;
+  if (board.drawn < board.total) return 1;
+  if (TEAMS.some((k) => !board.teams[k].captainSignupId)) return 2;
+  if (TEAMS.some((k) => !board.teams[k].lineupLocked)) return 3;
+  return 4;
+}
 
 function scoreLink(eventId: string) {
   if (typeof window === "undefined") return "";
@@ -72,6 +82,41 @@ export function DrawCard({
     setResetArmed(false);
     if (open) void load();
   }, [open, load]);
+
+  // While players are drawing or voting, refresh every 5s (visible tab only)
+  // so the progress and the vote show live; a captain picked in the select
+  // but not saved yet is kept.
+  const drawRef = useRef(draw);
+  useEffect(() => {
+    drawRef.current = draw;
+  }, [draw]);
+  const live = Boolean(
+    draw?.board &&
+    draw.board.status === "open" &&
+    (draw.board.drawn < draw.board.total || TEAMS.some((k) => draw.board?.teams[k].vote?.open)),
+  );
+  useEffect(() => {
+    if (!open || !live) return;
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const next = await adminApi.draw(password, eventId);
+        const prev = drawRef.current;
+        setDraw(next);
+        setCaptains((cur) => {
+          const out = { ...cur };
+          for (const k of TEAMS) {
+            const was = prev?.board?.teams[k].captainSignupId || "";
+            if (cur[k] === was) out[k] = next.board?.teams[k].captainSignupId || "";
+          }
+          return out;
+        });
+      } catch {
+        // Keep what is on screen; the next tick tries again.
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [open, live, password, eventId]);
 
   function run(work: () => Promise<AdminDraw>, okText: string) {
     setResetArmed(false);
@@ -205,6 +250,17 @@ export function DrawCard({
     const undrawn = participants.filter((p) => !p.team);
     body = (
       <div className="ctl-draw-step">
+        <ol className="ctl-draw-flow" aria-label="流程">
+          {V9_DRAW_STAGES.map((label, i) => {
+            const now = adminStage(board);
+            return (
+              <li key={label} className={i < now ? "is-done" : i === now ? "is-now" : ""}>
+                {i < now ? "✓ " : ""}
+                {label}
+              </li>
+            );
+          })}
+        </ol>
         <p className="ctl-sub">
           抽籤進度 {board.drawn}/{board.total}
         </p>
@@ -232,6 +288,22 @@ export function DrawCard({
                       </li>
                     ))}
                 </ol>
+                {team.vote?.open ? (
+                  <p className="ctl-sub ctl-draw-vote">
+                    <b>
+                      選隊長投票中 {team.vote.voted}/{team.vote.voters}
+                    </b>
+                    {(team.vote.counts || []).map((c) => (
+                      <em key={c.signupId} className="ctl-draw-tag">
+                        {team.members.find((m) => m.signupId === c.signupId)?.name || "?"} {c.votes}
+                      </em>
+                    ))}
+                  </p>
+                ) : team.captainSignupId && team.vote?.captainVotes != null ? (
+                  <p className="ctl-sub">
+                    投票選出：{team.vote.captainVotes} 票{team.vote.tie ? "（平手抽中）" : ""}
+                  </p>
+                ) : null}
                 <label className="ctl-draw-cap">
                   隊長
                   <select
@@ -299,6 +371,18 @@ export function DrawCard({
             );
           })}
         </div>
+        {TEAMS.some((k) => board.teams[k].vote?.open) ? (
+          <button
+            type="button"
+            className="ctl-act"
+            disabled={writing}
+            onClick={() =>
+              run(() => adminWriteApi.drawVoteClose(password, eventId), "投票已結束，隊長已選出")
+            }
+          >
+            結束投票（最高票當選，平手系統抽）
+          </button>
+        ) : null}
         <button
           type="button"
           className="ctl-act is-pay"

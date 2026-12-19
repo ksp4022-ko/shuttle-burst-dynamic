@@ -13,6 +13,7 @@ import {
   demoAdminCaptain,
   demoAdminClear,
   demoAdminDrawAllOthers,
+  demoAdminCloseVote,
   demoAdminDrawFor,
   demoAdminLock,
   demoAdminScore,
@@ -148,6 +149,20 @@ export function V9DrawDemoAdmin({ onChanged }: { onChanged: () => void }) {
 
       <div className="v9d-admin-block">
         <h3>隊長與棒次</h3>
+        {TEAMS.some((team) => board.teams[team].vote?.open) ? (
+          <div className="v9d-admin-vote">
+            <p className="v9d-small v9d-left">
+              選隊長投票中：全隊投完會自動揭曉；也可以現在結束（最高票當選，平手由系統抽）。
+            </p>
+            <button
+              type="button"
+              className="v9d-mini is-on"
+              onClick={() => run(demoAdminCloseVote)}
+            >
+              結束投票
+            </button>
+          </div>
+        ) : null}
         <div className="v9d-admin-teams">
           {TEAMS.map((team) => {
             const t = board.teams[team];
@@ -175,6 +190,22 @@ export function V9DrawDemoAdmin({ onChanged }: { onChanged: () => void }) {
                     ))}
                   </select>
                 </label>
+                {t.vote?.open ? (
+                  <div className="v9d-admin-tally">
+                    <b>
+                      投票 {t.vote.voted}／{t.vote.voters}
+                    </b>
+                    {(t.vote.counts || []).map((c) => (
+                      <span key={c.signupId}>
+                        {names.get(c.signupId)} {c.votes}
+                      </span>
+                    ))}
+                  </div>
+                ) : t.captainSignupId && t.vote?.captainVotes != null ? (
+                  <p className="v9d-small v9d-left">
+                    投票選出：{t.vote.captainVotes} 票{t.vote.tie ? "（平手抽中）" : ""}
+                  </p>
+                ) : null}
                 <ul className="v9d-admin-members">
                   {t.members.map((m) => (
                     <li key={m.signupId}>
@@ -200,7 +231,7 @@ export function V9DrawDemoAdmin({ onChanged }: { onChanged: () => void }) {
                   </div>
                 ) : (
                   <p className="v9d-small">
-                    {t.captainSignupId ? "隊長還沒儲存棒次" : "先指定隊長"}
+                    {t.captainSignupId ? "隊長還沒儲存棒次" : "等選出隊長"}
                   </p>
                 )}
                 <button

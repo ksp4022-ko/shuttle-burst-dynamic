@@ -287,6 +287,11 @@ html.ctl-lock-x body {
 .ctl-draw-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctl-draw-tag { font-style: normal; font-size: 11px; font-weight: 800; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: var(--soft); color: var(--muted); }
 .ctl-draw-tag.is-cap { background: #ffd45c; color: var(--ink); }
+.ctl-draw-vote { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.ctl-draw-flow { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.ctl-draw-flow li { text-align: center; font-size: 12px; font-weight: 800; padding: 5px 2px; border-radius: 8px; background: var(--soft); color: var(--muted); }
+.ctl-draw-flow li.is-done { background: #dfe7f7; color: #14254a; }
+.ctl-draw-flow li.is-now { background: #ffd45c; color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
 .ctl-draw-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ctl-draw-team { border: 1.5px solid var(--line); border-radius: 12px; padding: 8px; display: grid; gap: 6px; min-width: 0; }
 .ctl-draw-team.is-dragon { border-color: #14254a; }

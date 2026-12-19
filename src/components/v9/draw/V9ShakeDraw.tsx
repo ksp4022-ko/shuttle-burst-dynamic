@@ -99,12 +99,20 @@ export function V9ShakeDraw({
   team,
   disabled,
   onDraw,
+  onBusy,
 }: {
   team: V9DrawTeamKey | null;
   disabled: boolean;
   onDraw: () => Promise<V9DrawTeamKey | null>;
+  // True while the full-screen stage or reveal is open, so the page keeps
+  // this mounted (and holds its own pop-ups) until the reveal is closed.
+  onBusy?: (busy: boolean) => void;
 }) {
   const [mode, setMode] = useState<Mode>(team ? "shown" : "idle");
+  const busy = mode !== "idle" && mode !== "shown";
+  useEffect(() => {
+    onBusy?.(busy);
+  }, [busy, onBusy]);
   const [energy, setEnergy] = useState(0);
   const [tilt, setTilt] = useState(0);
   const [note, setNote] = useState("");

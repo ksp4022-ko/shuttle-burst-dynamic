@@ -1,5 +1,8 @@
 // DRAW-V9: 分組抽籤 page (/v9test/draw/?event=<id>). LINE login, then only
-// the meetup's locked roster may enter. The Worker (V6-050) draws; this page
+// the meetup's locked roster may enter. A progress bar (報名 → 抽籤 → 選隊長
+// → 排棒次 → 比賽) and one card per stage tell each player what to do now;
+// everyone gets a pop-up when the stage moves on; captains are voted in
+// each team (Worker V6-052). The Worker (V6-050) draws; this page
 // plays the 竹籤筒搖籤 rite (V9ShakeDraw), shows the 龍隊 / 虎隊 board
 // (polled every 3s), the captain's batting order (saved as often as needed,
 // locked by the admin) and the relay score. 示範模式 (?demo=1, /v9test only)
@@ -12,11 +15,19 @@ import {
   fetchV9Draw,
   postV9Draw,
   postV9DrawLineup,
+  postV9DrawVote,
   type V9DrawData,
   type V9DrawTeamKey,
 } from "@/lib/v9-draw";
 import { isV9TestRoute } from "@/lib/v9-route";
-import { demoFetchDraw, demoPostDraw, demoPostLineup, demoReset } from "@/lib/v9-draw-demo";
+import {
+  demoFetchDraw,
+  demoPostDraw,
+  demoPostLineup,
+  demoPostVote,
+  demoReset,
+} from "@/lib/v9-draw-demo";
+import { v9DrawStage } from "@/lib/v9-draw-stage";
 import { V9PreviewBadge } from "../V9PreviewBadge";
 import { V9DrawStyles } from "./V9DrawStyles";
 import { V9DrawCeremony } from "./V9DrawCeremony";
@@ -25,6 +36,13 @@ import { V9DrawTeams, V9ScoreView } from "./V9DrawBoard";
 import { V9LegSwapPopup, useV9LegSwap } from "./V9LegSwap";
 import { V9DrawLineup } from "./V9DrawLineup";
 import { V9DrawDemoAdmin } from "./V9DrawDemoAdmin";
+import {
+  V9DrawLineupWait,
+  V9DrawStagePopup,
+  V9DrawSteps,
+  V9DrawVote,
+  useV9DrawStagePop,
+} from "./V9DrawFlow";
 
 const POLL_MS = 3000;
 const ART = `${import.meta.env.BASE_URL}v9/mascot/`;
@@ -149,6 +167,18 @@ export function V9DrawPage() {
   };
 
   const legSwap = useV9LegSwap(data?.board.score);
+  const stagePop = useV9DrawStagePop(data?.board, demoRound);
+  // The shake rite's full-screen stage / reveal is open.
+  const [riteBusy, setRiteBusy] = useState(false);
+
+  const vote = async (candidate: string) => {
+    if (!eventId || (!demo && !token)) return;
+    const next = demo
+      ? await demoPostVote(candidate)
+      : await postV9DrawVote(token || "", eventId, candidate);
+    seq.current++;
+    setData((prev) => withEvent(next, prev));
+  };
 
   const testRoute = isV9TestRoute();
   let content: React.ReactNode;
@@ -189,6 +219,7 @@ export function V9DrawPage() {
     const myTeam = data.me.team;
     const captainTeam = data.me.captain && myTeam ? data.board.teams[myTeam] : null;
     const score = data.board.score;
+    const stage = v9DrawStage(data.board);
     const scoreUrl = demo
       ? `${import.meta.env.BASE_URL}${testRoute ? "v9test" : "v9"}/score/?demo=1`
       : `${import.meta.env.BASE_URL}${testRoute ? "v9test" : "v9"}/score/?event=${encodeURIComponent(eventId)}`;
@@ -259,40 +290,78 @@ export function V9DrawPage() {
           ) : null}
         </header>
 
+        <V9DrawSteps stage={stage} />
+
         {demo && adminView ? (
           <V9DrawDemoAdmin key={`admin-${demoRound}`} onChanged={() => void load()} />
         ) : (
           <>
-            <section className="v9d-draw" aria-live="polite">
-              {data.board.status !== "open" ? (
-                <div className="v9d-wait">
-                  抽籤尚未開放，請等管理員開放。
-                  {demo ? (
-                    <button
-                      type="button"
-                      className="v9d-mini v9d-wait-go"
-                      onClick={() => setAdminView(true)}
-                    >
-                      示範：到管理員視角標性別、開放抽籤
-                    </button>
-                  ) : null}
+            {stage <= 1 || !myTeam || riteBusy ? (
+              <section className="v9d-draw" aria-live="polite">
+                {data.board.status !== "open" ? (
+                  <div className="v9d-wait">
+                    抽籤尚未開放，請等管理員開放。
+                    {demo ? (
+                      <button
+                        type="button"
+                        className="v9d-mini v9d-wait-go"
+                        onClick={() => setAdminView(true)}
+                      >
+                        示範：到管理員視角標性別、開放抽籤
+                      </button>
+                    ) : null}
+                  </div>
+                ) : !demo || rite === "shake" ? (
+                  <V9ShakeDraw
+                    key={`shake-${demoRound}`}
+                    team={myTeam}
+                    disabled={!data.me.canDraw}
+                    onDraw={requestDraw}
+                    onBusy={setRiteBusy}
+                  />
+                ) : (
+                  <DrawCard
+                    team={myTeam}
+                    onDraw={drawWithFlip}
+                    disabled={!data.me.canDraw || Boolean(ceremony)}
+                  />
+                )}
+                {notice ? <div className="v9d-notice">{notice}</div> : null}
+              </section>
+            ) : null}
+
+            {stage === 1 ? (
+              <section className="v9d-stage-card">
+                <div className="v9d-progress-row">
+                  <span>全場已抽</span>
+                  <div className="v9d-vote-bar">
+                    <i
+                      style={{
+                        width: `${(data.board.drawn / Math.max(1, data.board.total)) * 100}%`,
+                      }}
+                    />
+                  </div>
+                  <span>
+                    {data.board.drawn}／{data.board.total}
+                  </span>
                 </div>
-              ) : !demo || rite === "shake" ? (
-                <V9ShakeDraw
-                  key={`shake-${demoRound}`}
-                  team={myTeam}
-                  disabled={!data.me.canDraw}
-                  onDraw={requestDraw}
-                />
-              ) : (
-                <DrawCard
-                  team={myTeam}
-                  onDraw={drawWithFlip}
-                  disabled={!data.me.canDraw || Boolean(ceremony)}
-                />
-              )}
-              {notice ? <div className="v9d-notice">{notice}</div> : null}
-            </section>
+                <p className="v9d-small">全部抽完會自動進入「選隊長」。</p>
+              </section>
+            ) : null}
+
+            {stage === 2 && myTeam ? (
+              <V9DrawVote
+                board={data.board}
+                team={myTeam}
+                myVote={data.me.myVote ?? null}
+                meId={data.me.signupId}
+                onVote={vote}
+              />
+            ) : null}
+
+            {stage === 3 && myTeam && !data.me.captain ? (
+              <V9DrawLineupWait team={data.board.teams[myTeam]} />
+            ) : null}
 
             {captainTeam && myTeam ? (
               <V9DrawLineup
@@ -335,6 +404,22 @@ export function V9DrawPage() {
       <main className="v9d-main">{content}</main>
       {ceremony ? <V9DrawCeremony team={ceremony.team} onClose={() => setCeremony(null)} /> : null}
       {legSwap.swap ? <V9LegSwapPopup swap={legSwap.swap} onClose={legSwap.close} /> : null}
+      {stagePop.pop && !(demo && adminView) && !riteBusy && !ceremony ? (
+        <V9DrawStagePopup
+          pop={stagePop.pop}
+          onClose={stagePop.close}
+          onVote={() => {
+            stagePop.close();
+            window.setTimeout(
+              () =>
+                document
+                  .getElementById("v9d-vote")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+              50,
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }

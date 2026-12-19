@@ -28,6 +28,8 @@ type DemoState = {
   points: V9RelayTeam[];
   target: number;
   clock: number;
+  // 選隊長 votes: voter -> candidate (missing in older demo data).
+  votes?: Record<string, string>;
 };
 
 export const V9_DEMO_ME = "demo-me";
@@ -175,15 +177,42 @@ function teamFull(state: DemoState, team: V9DrawTeamKey) {
   return state.slots.filter((s) => s.team === team).every((s) => s.signupId);
 }
 
-// Once a team is full and the admin view has not picked a captain: you
-// captain your own team; the other team's first member captains it and
-// saves an order straight away (still to be locked by the admin).
-function settleCaptains(state: DemoState) {
-  for (const team of TEAMS) {
-    if (state.captains[team] || !teamFull(state, team)) continue;
-    const ids = teamIds(state, team);
-    state.captains[team] = ids.includes(V9_DEMO_ME) ? V9_DEMO_ME : (ids[0] ?? null);
+// 選隊長: a full team without a captain votes. The others vote a few at a
+// time as the board polls (mostly for the first two drawn); the vote closes
+// when everyone in the team has voted (you too, in your team), or when the
+// admin view ends it. Most votes wins, a tie is drawn at random.
+function voteOpen(state: DemoState, team: V9DrawTeamKey) {
+  return state.status === "open" && teamFull(state, team) && !state.captains[team];
+}
+
+function closeVote(state: DemoState, team: V9DrawTeamKey) {
+  const ids = teamIds(state, team);
+  const counts = new Map<string, number>();
+  for (const [voter, cand] of Object.entries(state.votes || {})) {
+    if (ids.includes(voter) && ids.includes(cand)) counts.set(cand, (counts.get(cand) || 0) + 1);
   }
+  const top = Math.max(0, ...counts.values());
+  const pool = top ? [...counts].filter(([, n]) => n === top).map(([id]) => id) : ids;
+  state.captains[team] = pool[Math.floor(Math.random() * pool.length)] ?? null;
+}
+
+function botVotes(state: DemoState) {
+  state.votes ||= {};
+  for (const team of TEAMS) {
+    if (!voteOpen(state, team)) continue;
+    const ids = teamIds(state, team);
+    const waiting = ids.filter((id) => id !== V9_DEMO_ME && !state.votes?.[id]);
+    for (const voter of waiting.slice(0, 2)) {
+      const favourite = Math.random() < 0.7 ? ids[Math.floor(Math.random() * 2)] : undefined;
+      state.votes[voter] = favourite ?? ids[Math.floor(Math.random() * ids.length)] ?? voter;
+    }
+    if (ids.every((id) => state.votes?.[id])) closeVote(state, team);
+  }
+}
+
+// A captain other than you saves an order straight away (still to be locked
+// by the admin).
+function settleCaptains(state: DemoState) {
   for (const team of TEAMS) {
     const captain = state.captains[team];
     if (captain && captain !== V9_DEMO_ME && !state.lineups[team] && teamFull(state, team)) {
@@ -198,6 +227,39 @@ function settleCaptains(state: DemoState) {
 
 function legCount(state: DemoState) {
   return Math.ceil(state.target / 10);
+}
+
+function voteSummary(state: DemoState, team: V9DrawTeamKey, admin: boolean) {
+  const ids = teamIds(state, team);
+  const counts = new Map<string, number>();
+  let voted = 0;
+  for (const [voter, cand] of Object.entries(state.votes || {})) {
+    if (!ids.includes(voter) || !ids.includes(cand)) continue;
+    voted += 1;
+    counts.set(cand, (counts.get(cand) || 0) + 1);
+  }
+  const captain = state.captains[team];
+  const top = Math.max(0, ...counts.values());
+  const captainVotes = captain && voted ? counts.get(captain) || 0 : null;
+  return {
+    open: voteOpen(state, team),
+    voters: ids.length,
+    voted,
+    captainVotes,
+    tie: Boolean(
+      captain &&
+      captainVotes &&
+      captainVotes === top &&
+      [...counts].some(([id, n]) => id !== captain && n === top),
+    ),
+    ...(admin
+      ? {
+          counts: [...counts]
+            .map(([signupId, votes]) => ({ signupId, votes }))
+            .sort((a, b) => b.votes - a.votes),
+        }
+      : {}),
+  };
 }
 
 function board(state: DemoState, admin: boolean): V9DrawBoard {
@@ -233,6 +295,7 @@ function board(state: DemoState, admin: boolean): V9DrawBoard {
           lineupLocked: state.locked[team],
           lineup,
           extraPartnerSignupId: visible ? state.lineups[team]?.extra || null : null,
+          vote: voteSummary(state, team, admin),
         },
       ];
     }),
@@ -286,6 +349,7 @@ function view(state: DemoState): V9DrawData {
       team: mine ? mine.team : null,
       canDraw: !mine && state.status === "open",
       captain,
+      myVote: state.votes?.[V9_DEMO_ME] ?? null,
       ...(captain
         ? {
             myLineup: {
@@ -307,8 +371,25 @@ const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve
 export async function demoFetchDraw(): Promise<V9DrawData> {
   const state = load();
   drawOther(state);
+  botVotes(state);
   settleCaptains(state);
   save(state);
+  return view(state);
+}
+
+export async function demoPostVote(candidate: string): Promise<V9DrawData> {
+  const state = load();
+  const mine = state.slots.find((s) => s.signupId === V9_DEMO_ME);
+  if (!mine) fail("DRAW_NOT_DRAWN", "抽籤後才能投票。");
+  if (!voteOpen(state, mine.team)) fail("DRAW_VOTE_CLOSED", "現在不能投票。");
+  if (!teamIds(state, mine.team).includes(candidate))
+    fail("DRAW_VOTE_INVALID", "只能投給自己隊的隊員。");
+  state.votes ||= {};
+  state.votes[V9_DEMO_ME] = candidate;
+  if (teamIds(state, mine.team).every((id) => state.votes?.[id])) closeVote(state, mine.team);
+  settleCaptains(state);
+  save(state);
+  await pause(250);
   return view(state);
 }
 
@@ -421,7 +502,17 @@ export function demoAdminBackToDraft() {
     state.locked = { dragon: false, tiger: false };
     state.points = [];
     state.clock = 0;
+    state.votes = {};
     for (const p of state.people) if (p.gender) p.remembered = true;
+  });
+}
+
+export function demoAdminCloseVote() {
+  return adminWrite((state) => {
+    const open = TEAMS.filter((team) => voteOpen(state, team));
+    if (!open.length) fail("DRAW_VOTE_CLOSED", "目前沒有進行中的投票。");
+    for (const team of open) closeVote(state, team);
+    settleCaptains(state);
   });
 }
 

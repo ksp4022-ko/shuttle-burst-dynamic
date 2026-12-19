@@ -15,6 +15,17 @@ export type V9DrawMember = {
   gender?: "F" | "M";
 };
 
+// 選隊長 by vote (Worker V6-052): open while the team is full and has no
+// captain. counts only in the admin view.
+export type V9DrawVote = {
+  open: boolean;
+  voters: number;
+  voted: number;
+  captainVotes: number | null;
+  tie: boolean;
+  counts?: { signupId: string; votes: number }[];
+};
+
 export type V9DrawTeam = {
   size: number;
   femaleSlots: number;
@@ -26,6 +37,8 @@ export type V9DrawTeam = {
   lineupLocked: boolean;
   lineup: string[];
   extraPartnerSignupId: string | null;
+  // Missing on a Worker older than V6-052.
+  vote?: V9DrawVote;
 };
 
 export type V9DrawBoard = {
@@ -42,6 +55,8 @@ export type V9DrawMe = {
   team: V9DrawTeamKey | null;
   canDraw: boolean;
   captain: boolean;
+  // Who I voted for as captain (null = not yet).
+  myVote?: string | null;
   // A captain's own saved order (also before the admin locks it).
   myLineup?: { order: string[]; extraPartnerSignupId: string | null; savedAt: string | null };
 };
@@ -99,6 +114,14 @@ export function fetchV9Scoreboard(eventId: string, signal?: AbortSignal) {
   return alphaFetch<V9ScoreboardData>(`/events/${enc(eventId)}/draw/scoreboard`, {
     cache: "no-store",
     ...(signal ? { signal } : {}),
+  });
+}
+
+export function postV9DrawVote(token: string, eventId: string, candidate: string) {
+  return alphaFetch<V9DrawData>(`/events/${enc(eventId)}/draw/vote`, {
+    method: "POST",
+    headers: bearer(token),
+    body: JSON.stringify({ candidate }),
   });
 }
 

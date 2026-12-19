@@ -1288,6 +1288,9 @@ export const adminWriteApi = {
     adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/open`, pw),
   drawCaptains: (pw: string, eventId: string, captains: { dragon?: string; tiger?: string }) =>
     adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/captains`, pw, captains),
+  // V6-052: end the 選隊長 vote now (one team, or every team still voting).
+  drawVoteClose: (pw: string, eventId: string, team?: AdminDrawTeamKey) =>
+    adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/vote-close`, pw, team ? { team } : {}),
   drawFor: (pw: string, eventId: string, signupId: string) =>
     adminPost<AdminDraw>(`/admin/events/${enc(eventId)}/draw/draw-for`, pw, { signupId }),
   drawLineupLock: (pw: string, eventId: string, team: AdminDrawTeamKey, locked: boolean) =>
@@ -1325,6 +1328,15 @@ export type AdminDrawTeam = {
   lineupLocked: boolean;
   lineup: string[];
   extraPartnerSignupId: string | null;
+  // V6-052 選隊長 vote (missing on an older Worker).
+  vote?: {
+    open: boolean;
+    voters: number;
+    voted: number;
+    captainVotes: number | null;
+    tie: boolean;
+    counts?: { signupId: string; votes: number }[];
+  };
 };
 export type AdminDraw = {
   event: { id: string; name: string; eventDate: string };

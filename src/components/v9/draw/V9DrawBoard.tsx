@@ -18,7 +18,8 @@ function lineupNote(team: V9DrawTeam) {
   if (team.lineupLocked) return "棒次已鎖定";
   if (team.lineupSaved) return "隊長排定中（管理員鎖定後公開）";
   if (team.captainSignupId) return "等隊長排棒次";
-  return "等管理員指定隊長";
+  if (team.vote?.open) return `選隊長投票中（${team.vote.voted}／${team.vote.voters}）`;
+  return team.members.length < team.size ? "隊員抽完後投票選隊長" : "等選出隊長";
 }
 
 export function V9DrawTeams({ board, meId }: { board: Board; meId?: string }) {
