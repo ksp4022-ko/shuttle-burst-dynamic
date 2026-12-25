@@ -388,6 +388,9 @@ export type RosterPerson = {
   orderNo: number;
   createdByDisplayName?: string | null;
   participantLineIdentityId?: string | null;
+  // V6-029: a claimed 季打's own LINE name (what V9 shows); T-40 uses it.
+  claimedName?: string | null;
+  createdAt?: string;
 };
 
 export type TempPayment = {
@@ -1012,6 +1015,9 @@ export const adminWriteApi = {
     adminPost(`/admin/events/${enc(eventId)}/reopen`, pw),
   pushLineRoster: (pw: string, eventId: string) =>
     adminPost(`/admin/events/${enc(eventId)}/line-roster-push`, pw),
+  // T-40 (排場List2L): 正取 names only, one per line.
+  pushLineRosterNames: (pw: string, eventId: string) =>
+    adminPost(`/admin/events/${enc(eventId)}/line-roster-push`, pw, { format: "names" }),
   // T-29 (Worker V6-046): the same roster to the admin Discord channel.
   pushDiscordRoster: (pw: string, eventId: string) =>
     adminPost(`/admin/events/${enc(eventId)}/discord-roster-push`, pw),

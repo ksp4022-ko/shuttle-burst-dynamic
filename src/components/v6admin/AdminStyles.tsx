@@ -133,7 +133,8 @@ html.ctl-lock-x body {
 }
 .ctl-event-opt.is-on { border: 2px solid var(--ink); background: #ffd45c; box-shadow: 0 2px 0 var(--ink); }
 /* T-34: the two push buttons and the 重新整理 icon on one row, same height. */
-.ctl-actions.ctl-push-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 38px; flex-wrap: nowrap; }
+.ctl-actions.ctl-push-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 38px; flex-wrap: nowrap; }
+.ctl-name-preview { margin: 0; padding: 10px 12px; max-height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; font-size: 15px; white-space: pre-wrap; }
 .ctl-push-row > .ctl-act { height: 38px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: clamp(12px, 3.5vw, 14px); padding: 0 6px; }
 .ctl-push-row > .ctl-reload { display: grid; place-items: center; width: 38px; padding: 0; }
 /* T-33: 聚會管理 grouped by season. */

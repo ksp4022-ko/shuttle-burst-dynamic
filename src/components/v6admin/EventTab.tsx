@@ -27,7 +27,7 @@ type RosterView = "confirmed" | "waiting" | "leave";
 type Pending =
   | { kind: "pay" | "unpay"; payment: TempPayment }
   | { kind: "leave" | "return" | "cancelTemp"; person: RosterPerson }
-  | { kind: "close" | "reopen" | "push" | "push-discord" | "usage" };
+  | { kind: "close" | "reopen" | "push" | "push-names" | "push-discord" | "usage" };
 
 export function EventTab({
   password,
@@ -396,7 +396,15 @@ function EventBody({
             disabled={writing}
             onClick={() => open({ kind: "push" })}
           >
-            推送名單到 LINE
+            List2L
+          </button>
+          <button
+            className="ctl-act"
+            type="button"
+            disabled={writing}
+            onClick={() => open({ kind: "push-names" })}
+          >
+            排場List2L
           </button>
           <button
             className="ctl-act"
@@ -694,6 +702,11 @@ function EventBody({
                 return run(() => adminWriteApi.reopenEvent(password, id), "聚會已重新開放", true);
               case "push":
                 return run(() => adminWriteApi.pushLineRoster(password, id), "名單已推送到 LINE");
+              case "push-names":
+                return run(
+                  () => adminWriteApi.pushLineRosterNames(password, id),
+                  "排場名單已推送到 LINE",
+                );
               case "push-discord":
                 return run(
                   () => adminWriteApi.pushDiscordRoster(password, id),
@@ -847,6 +860,32 @@ function ActionSheet({
       );
       confirmText = "確定推送";
       break;
+    case "push-names": {
+      // Same 正取 and order as the Worker (order, then signup time).
+      const names = [...overview.roster.fixedConfirmed, ...overview.roster.tempConfirmed]
+        .sort(
+          (a, b) =>
+            (a.orderNo || 0) - (b.orderNo || 0) ||
+            String(a.createdAt || "").localeCompare(String(b.createdAt || "")),
+        )
+        .map((p) => (p.claimedName || p.name || "").trim())
+        .filter(Boolean);
+      title = "排場List2L（純名單）";
+      message = (
+        <>
+          <p>
+            會<strong>立即</strong>把 {eventLabel} 的正取名單（{names.length} 人）發到 LINE
+            群組，一行一個名字：
+          </p>
+          <pre className="ctl-name-preview">{names.join("\n") || "（沒有正取）"}</pre>
+          {event.eventKind === "test" ? (
+            <div className="ctl-warn">這是測試聚會，推送一樣會發到正式 LINE 群組。</div>
+          ) : null}
+        </>
+      );
+      confirmText = "確定推送";
+      break;
+    }
     case "push-discord":
       title = "推送名單到 Discord";
       message = (
