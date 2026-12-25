@@ -339,6 +339,7 @@ function EventBody({
   const [pending, setPending] = useState<Pending | null>(null);
   const busy = writing;
   const [sheetError, setSheetError] = useState("");
+  const [pushMenu, setPushMenu] = useState(false);
   const [toast, showToast] = useToast();
 
   function open(p: Pending) {
@@ -390,29 +391,15 @@ function EventBody({
           unpaid={unpaid.length}
         />
         <div className="ctl-actions ctl-push-row">
+          {/* T-40: one 推送名單 button; the three pushes are in its menu. */}
           <button
             className="ctl-act"
             type="button"
             disabled={writing}
-            onClick={() => open({ kind: "push" })}
+            aria-haspopup="dialog"
+            onClick={() => setPushMenu(true)}
           >
-            List2L
-          </button>
-          <button
-            className="ctl-act"
-            type="button"
-            disabled={writing}
-            onClick={() => open({ kind: "push-names" })}
-          >
-            排場List2L
-          </button>
-          <button
-            className="ctl-act"
-            type="button"
-            disabled={writing}
-            onClick={() => open({ kind: "push-discord" })}
-          >
-            推送名單到 Discord
+            推送名單 ▾
           </button>
           {/* T-34: 重新整理 as an icon, as tall as the push buttons. */}
           <button
@@ -641,6 +628,35 @@ function EventBody({
         </div>
       </Card>
 
+      {pushMenu && !pending ? (
+        <Sheet title="推送名單" onClose={() => setPushMenu(false)}>
+          <ul className="ctl-push-menu">
+            {(
+              [
+                ["push", "List2L", "完整名單到 LINE（標題、編號、候補）"],
+                ["push-names", "排場List2L", "純名單到 LINE（一行一個名字，先預覽）"],
+                ["push-discord", "List2D", "完整名單到管理員 Discord"],
+              ] as const
+            ).map(([kind, label, desc]) => (
+              <li key={kind}>
+                <button
+                  type="button"
+                  className="ctl-push-option"
+                  disabled={writing}
+                  onClick={() => {
+                    setPushMenu(false);
+                    open({ kind });
+                  }}
+                >
+                  <strong>{label}</strong>
+                  <small>{desc}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      ) : null}
+
       {pending ? (
         <ActionSheet
           pending={pending}
@@ -847,7 +863,7 @@ function ActionSheet({
       confirmText = "確定開放";
       break;
     case "push":
-      title = "推送名單到 LINE";
+      title = "List2L（完整名單到 LINE）";
       message = (
         <>
           <p>
@@ -887,7 +903,7 @@ function ActionSheet({
       break;
     }
     case "push-discord":
-      title = "推送名單到 Discord";
+      title = "List2D（完整名單到 Discord）";
       message = (
         <>
           <p>
