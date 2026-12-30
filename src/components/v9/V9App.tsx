@@ -14,7 +14,7 @@ import {
 import { useV8LineAuth } from "@/hooks/use-v8-line-auth";
 import { useV8SeasonProgress } from "@/hooks/use-v8-season-progress";
 import { meetupTimeLabel, parseMeetupName } from "@/lib/meetup-name";
-import { v9StorageKey } from "@/lib/v9-route";
+import { isV9TestRoute, v9StorageKey } from "@/lib/v9-route";
 import { loadV9InitialRoster, startV9RosterPrefetch } from "@/lib/v9-roster-prefetch";
 import { isV9Standalone } from "@/lib/v9-touch";
 import { V9Intro, type V9IntroStage } from "./V9Intro";
@@ -126,6 +126,16 @@ function rankOf(
 
 export function V9App() {
   const [siteId] = useState(() => configuredSiteId());
+  // 日安 gets its own colours (晴空藍) so it is not mistaken for 康軒; for now
+  // on /v9test only, until it is accepted for /v9. Set after mount so the
+  // prerendered page and the first render agree.
+  const [sky, setSky] = useState(false);
+  useEffect(() => {
+    const on = siteId === "rian" && isV9TestRoute();
+    setSky(on);
+    document.documentElement.classList.toggle("v9-sky", on);
+    return () => document.documentElement.classList.remove("v9-sky");
+  }, [siteId]);
   const auth = useV8LineAuth();
   // V9-040/041: opening screen over the app, then the shot in.
   const [introStage, setIntroStage] = useState<V9IntroStage | "done">("cover");
@@ -774,7 +784,7 @@ export function V9App() {
 
   return (
     <div
-      className={`v9-app${intro && introStage === "cover" ? " is-intro" : ""}${introEntering || (intro && introStage === "entering") ? " is-entering" : ""} is-fit`}
+      className={`v9-app${sky ? " is-sky" : ""}${intro && introStage === "cover" ? " is-intro" : ""}${introEntering || (intro && introStage === "entering") ? " is-entering" : ""} is-fit`}
     >
       <V9Styles />
 

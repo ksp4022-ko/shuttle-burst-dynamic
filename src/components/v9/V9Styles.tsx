@@ -401,6 +401,33 @@ const V9_CSS = `
 }
 .v9-intro-card { position: relative; z-index: 1; }
 html.v9-page-bg, html.v9-page-bg body { background: #fbf6ec; }
+/* 日安 晴空藍: the site's own colours (paper, cream, the yellow accents, the
+   calendar head and the site tag) so it is told apart from 康軒 at a glance.
+   Status colours (red leave, green confirmed) stay as they are. */
+html.v9-page-bg.v9-sky, html.v9-page-bg.v9-sky body { background: #edf5ff; }
+.v9-app.is-sky {
+  --v9-paper: #edf5ff;
+  --v9-cream: #dcebfb;
+  --v9-yellow: #8fcaff;
+  --v9-site: #3f7fd0;
+  background:
+    radial-gradient(circle at 12% 4%, rgba(126, 194, 255, .32) 0 120px, transparent 121px),
+    radial-gradient(circle at 92% 30%, rgba(63, 127, 208, .14) 0 90px, transparent 91px),
+    var(--v9-paper);
+}
+.v9-app.is-sky .v9-intro {
+  background:
+    radial-gradient(circle at 12% 4%, rgba(126, 194, 255, .32) 0 120px, transparent 121px),
+    radial-gradient(circle at 92% 30%, rgba(63, 127, 208, .14) 0 90px, transparent 91px),
+    var(--v9-paper);
+}
+.v9-app.is-sky .v9-cal-head, .v9-app.is-sky .v9-intro-site-frame { background: var(--v9-site); }
+.v9-app.is-sky .v9-rail-note { background: #f3f8ff; border-top-color: #cfe0f3; }
+.v9-app.is-sky .v9-rail-item { border-bottom-color: #cfe0f3; }
+.v9-app.is-sky .v9-rail-item:nth-child(odd) { border-right-color: #cfe0f3; }
+.v9-app.is-sky .v9-rail-item.is-tap:active, .v9-app.is-sky .v9-roster-strip button:active { background: #e3efff; }
+.v9-app.is-sky .v9-rs-side.is-waiting { background: #e6f1ff; }
+.v9-app.is-sky .v9-cal-backside { background: repeating-linear-gradient(0deg, #d6e6f8 0 9px, #c9dcf2 9px 10px); }
 html.v9-page-lock, html.v9-page-lock body { overscroll-behavior: none; }
 /* V9-055 (home-screen app only): no sideways dragging of the
    page; vertical scrolling and the pull-to-refresh stay. */
