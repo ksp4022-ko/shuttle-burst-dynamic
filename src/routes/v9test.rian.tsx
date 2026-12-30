@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { V9Page } from "@/components/v9/V9SeasonGate";
 
 // Renders through the /v9test parent, like /v9/rian. 日安 has its own
-// home-screen icon and 晴空藍 colours here (V9App adds them on /v9test).
+// home-screen icon and 晴空藍 colours here (V9-077, also on /v9).
 export const Route = createFileRoute("/v9test/rian")({
   head: () => ({
     meta: [

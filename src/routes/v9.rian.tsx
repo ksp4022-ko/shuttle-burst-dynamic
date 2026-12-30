@@ -12,9 +12,24 @@ export const Route = createFileRoute("/v9/rian")({
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "OnCourt 日安" },
-      { name: "theme-color", content: "#fbf6ec" },
+      { name: "theme-color", content: "#edf5ff" },
     ],
-    links: [{ rel: "manifest", href: `${import.meta.env.BASE_URL}v9/manifest-rian.webmanifest` }],
+    // V9-077: 日安's own icon (the sized link wins over the /v9 parent's plain
+    // one on iOS) and 晴空藍 colours.
+    links: [
+      { rel: "manifest", href: `${import.meta.env.BASE_URL}v9/manifest-rian.webmanifest` },
+      {
+        rel: "apple-touch-icon",
+        sizes: "180x180",
+        href: `${import.meta.env.BASE_URL}v9/brand-rian/icon-180.png`,
+      },
+      {
+        rel: "icon",
+        type: "image/png",
+        sizes: "32x32",
+        href: `${import.meta.env.BASE_URL}v9/brand-rian/favicon-32.png`,
+      },
+    ],
   }),
   component: V9Page,
 });
