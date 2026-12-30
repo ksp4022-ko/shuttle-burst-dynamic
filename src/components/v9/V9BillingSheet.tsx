@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useV8PersonalBillingTest } from "@/hooks/use-v8-personal-billing-test";
+import { isV9TestRoute } from "@/lib/v9-route";
 import { v9Deadline } from "@/lib/v9-season";
 import { V9PaymentMethods } from "./V9PaymentMethods";
 import type {
@@ -491,7 +492,9 @@ function V9SiteBill({
               )}
             </BillLine>
           )}
-          <BillLine label="歷史未收" value={money(historyTotal)}>
+          {/* V9-076: it lists paid lines too, so 歷史紀錄 (/v9test until accepted);
+              the amount is still what is unpaid. */}
+          <BillLine label={isV9TestRoute() ? "歷史紀錄" : "歷史未收"} value={money(historyTotal)}>
             {pastSeasons.length > 0 && (
               <ul className="v9-bill-detail-list">
                 {pastSeasons.map((item) => (
